@@ -1,4 +1,4 @@
-const AEvent = require('../../../../src/Server/AEvent.js');
+const AEvent = global.AEvent;
 
 module.exports = {
     friendlyName: 'end',
@@ -28,7 +28,7 @@ module.exports = {
 
         console.log("End SttSession");
         console.log(obj._text);
-        AEvent.emit('ai.voice.final', {sessionId: obj.id, text: obj._text});
+        AEvent.emit({event: 'ai.voice.final', data: {sessionId: obj.id, text: obj._text}});
         /*
         // Initialize per-session state on first call
         if (!obj._processBuffer) {
@@ -42,7 +42,7 @@ module.exports = {
         obj._processBuffer.push(inputs.audioBase64);
         obj._chunkCounter++;
         let text =  await _processBuffer(obj);
-        AEvent.emit('ai.voice.partial', {sessionId: obj.id, text: text})
+        AEvent.emit({event: 'ai.voice.partial', data: {sessionId: obj.id, text: text}})
 
         // If we haven't flushed yet, nothing to return now
         return null;

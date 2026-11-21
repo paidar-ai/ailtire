@@ -1,4 +1,4 @@
-const AEvent = require('../../src/Server/AEvent');
+const AEvent = global.AEvent;
 const AScenarioInstance = require('../../src/Server/AScenarioInstance');
 module.exports = {
     friendlyName: 'instances',

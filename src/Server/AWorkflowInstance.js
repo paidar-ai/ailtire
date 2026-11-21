@@ -6,7 +6,7 @@ let _workflowInstances = {_total: 0};
 class AWorkflowInstance {
     constructor(opts) {
         const AActivityInstance = require('../../src/Server/AActivityInstance');
-        const AEvent = require('../../src/Server/AEvent');
+        const AEvent = global.AEvent;
         if (opts.load) {
             for (let aname in opts) {
                 if (aname !== 'load') {
@@ -174,7 +174,7 @@ class AWorkflowInstance {
     }
 
     static handleActivityEvent(event, workflow, acti) {
-        const AEvent = require('../../src/Server/AEvent');
+        const AEvent = global.AEvent;
         // There isn't a next step for the activity.
         if (!acti.activity.next || Object.keys(acti.activity.next).length === 0) {
             // Iterate over the workflow.activities and check the state. This should help determine if the workflow

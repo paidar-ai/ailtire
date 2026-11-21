@@ -15,6 +15,7 @@ class AWorkflowDefinition {
             capabilities: {type: 'json', description: 'Activities and tools available to an adaptive planner.'},
             contextConfig: {type: 'json', description: 'Rules for building and retaining workflow context.'},
             planning: {type: 'json', description: 'Adaptive planning limits and policies.'},
+            executionMode: {type: 'string', description: 'Run mode: sequential, event-driven, or parallel.'},
             completionPolicy: {type: 'json'},
             enabled: {type: 'boolean'}
         },

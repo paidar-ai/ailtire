@@ -8,7 +8,7 @@ let _scenarioInstances = {};
 
 module.exports = {
     launch: async (scenario, args) => {
-        const AEvent = require('../../src/Server/AEvent');
+        const AEvent = global.AEvent;
         let jsonScenario = _toJSON(scenario);
         AEvent.emit({event:"scenario.started", data: {obj:jsonScenario} });
         if(!_scenarioInstances.hasOwnProperty(scenario.id)) {
@@ -74,7 +74,7 @@ function _toJSON(scenario) {
     return retscenario;
 }
 async function _launchStepBinary(scenario, args, step) {
-    const AEvent = require('../../src/Server/AEvent');
+    const AEvent = global.AEvent;
     AEvent.emit({event:"step.started", data: {obj:scenario} });
     let params = [];
     let parameters = _resolveParameters(step.parameters, args);
@@ -112,7 +112,7 @@ async function _launchStepBinary(scenario, args, step) {
 }
 async function _launchStepService(scenario, args, step) {
 
-    const AEvent = require('../../src/Server/AEvent');
+    const AEvent = global.AEvent;
     AEvent.emit({event:"step.started", data: {obj:scenario} });
     let parameters = _resolveParameters(step.parameters, args);
     try {

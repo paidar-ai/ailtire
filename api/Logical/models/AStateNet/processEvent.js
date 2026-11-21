@@ -1,6 +1,6 @@
 const path = require('path');
 const funcHandler = require("../../../../src/Proxy/MethodProxy");
-const AEvent = require("../../../../src/Server/AEvent");
+const AEvent = global.AEvent;
 const Action = require("../../../../src/Server/Action");
 const AClass = require("../../../../src/Server/AClass");
 

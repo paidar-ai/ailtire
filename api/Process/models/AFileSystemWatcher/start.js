@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const AEvent = require('../../../../src/Server/AEvent');
+const AEvent = global.AEvent;
 
 module.exports = {
     friendlyName: 'start',
@@ -28,10 +28,13 @@ module.exports = {
             clearTimeout(timers.get(file));
             timers.set(file, setTimeout(() => {
                 timers.delete(file);
-                AEvent.emit(`filesystem.${eventType}`, {
-                    type: `filesystem.${eventType}`,
-                    correlationId: inputs.correlationId,
-                    payload: {path: file, eventType}
+                AEvent.emit({
+                    event: `filesystem.${eventType}`,
+                    data: {
+                        type: `filesystem.${eventType}`,
+                        correlationId: inputs.correlationId,
+                        payload: {path: file, eventType}
+                    }
                 });
             }, debounceMs));
         });

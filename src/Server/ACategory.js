@@ -1,4 +1,4 @@
-const AEvent = require('../../src/Server/AEvent');
+const AEvent = global.AEvent;
 const AActivity = require('../../src/Server/AActivity');
 const AService = require('../../src/Server/AService');
 const AIHelper = require('../../src/Server/AIHelper');

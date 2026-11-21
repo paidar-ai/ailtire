@@ -49,6 +49,19 @@ module.exports = {
                     commsService.publish(nevent, sdata);
                 }
             }
+            // Workflow routing is a first-class Ailtire concern. Keep it on the
+            // normalized event path so external events and internal completion
+            // events can both start or advance workflow executions.
+            if (global.AWorkflowExecution?.routeEvent && nevent !== 'workflow.event.routed') {
+                Promise.resolve(global.AWorkflowExecution.routeEvent({event: {
+                    type: nevent,
+                    payload: sdata?.payload === undefined ? sdata : sdata.payload,
+                    correlationId: sdata?.correlationId,
+                    id: sdata?.id || sdata?.deliveryId
+                }}, {event: 'workflow.event.routed'})).catch(error => {
+                    console.error(`Unable to route workflow event ${nevent}:`, error.message);
+                });
+            }
             // Check to see if the current server handles this event.
             // If it does then call the Call the handlers defined.
             // This allows for a server to have events handled.

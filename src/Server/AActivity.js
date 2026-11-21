@@ -1,4 +1,4 @@
-const AEvent = require('../../src/Server/AEvent');
+const AEvent = global.AEvent;
 const fs = require('fs');
 
 let _activityInstances = {};

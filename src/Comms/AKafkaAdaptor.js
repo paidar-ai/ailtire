@@ -3,7 +3,6 @@ const ABaseCommsAdaptor = require("./ABaseCommsAdaptor");
 const AClass = require("ailtire/src/Server/AClass");
 const Action = require("ailtire/src/Server/Action");
 const funcHandler = require("ailtire/src/Proxy/MethodProxy");
-const AEvent = require("ailtire/src/Server/AEvent");
 const {execSync} = require("child_process");
 
 class AKafkaAdaptor extends ABaseCommsAdaptor {
@@ -42,7 +41,7 @@ class AKafkaAdaptor extends ABaseCommsAdaptor {
             catch(e) {
                 console.error("Error connecting consumer to Kafka:", e);
             }
-            await AEvent.addHandlers(this);
+            for (const event of Object.keys(global.handlers || {})) await this.subscribe(event);
         } else {
             // Launch the default Kakfa docker container.
             console.log("Kafka is not running, launching default Kafka Docker container...");

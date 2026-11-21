@@ -1,4 +1,4 @@
-const AEvent = require('../AEvent');
+const AEvent = global.AEvent;
 const AClass = require('../AClass');
 
 module.exports = {

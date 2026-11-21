@@ -1,4 +1,4 @@
-const AEvent = require('../../../../src/Server/AEvent');
+const AEvent = global.AEvent;
 
 module.exports = {
     friendlyName: 'receiveEvent',
@@ -48,7 +48,7 @@ module.exports = {
                         payload: step.outputs || {}
                     };
                     this.events[completionType].push(completionEvent);
-                    AEvent.emit(completionType, completionEvent);
+                    AEvent.emit({event: completionType, data: completionEvent});
                     released = true;
                     continue;
                 }

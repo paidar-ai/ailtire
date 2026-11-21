@@ -1,5 +1,5 @@
 const AIHelper = require('../../../../src/Server/AIHelper.js');
-const AEvent = require('../../../../src/Server/AEvent.js');
+const AEvent = global.AEvent;
 
 module.exports = {
     friendlyName: 'process',
@@ -39,7 +39,7 @@ module.exports = {
         obj._processBuffer.push(inputs.audioBase64);
         obj._chunkCounter++;
         let text =  await _processBuffer(obj);
-        AEvent.emit('ai.voice.partial', {sessionId: obj.id, text: text})
+        AEvent.emit({event: 'ai.voice.partial', data: {sessionId: obj.id, text: text}})
 
         // If we haven't flushed yet, nothing to return now
         return null;

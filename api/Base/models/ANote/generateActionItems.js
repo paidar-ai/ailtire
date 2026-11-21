@@ -1,5 +1,5 @@
 const path = require('path');
-const AEvent = require("../../../../src/Server/AEvent");
+const AEvent = global.AEvent;
 
 module.exports = {
     friendlyName: 'generate',

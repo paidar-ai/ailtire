@@ -23,6 +23,11 @@ module.exports = {
 
     fn: async function (inputs, env) {
         let { handlers } = inputs;
+        const adaptor = handlers;
+
+        if (!adaptor || !adaptor.id || typeof adaptor.subscribe !== 'function') {
+            throw new Error('AEvent.addHandlers requires a communication adaptor with id and subscribe(event).');
+        }
 
         for (let event in global.handlers) {
             // Make sure the handlers are only installed once. per socket.

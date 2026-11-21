@@ -1,4 +1,4 @@
-const AEvent = require('../../src/Server/AEvent');
+const AEvent = global.AEvent;
 const Action = require('../../src/Server/Action');
 const AService = require('../../src/Server/AService');
 const path = require('path');
@@ -25,7 +25,7 @@ const interfaceFormat = `
 module.exports = {
     create: (usecase, scenario) => {
         const AUseCase = require('../../src/Server/AUseCase');
-        const AEvent = require('../../src/Server/AEvent');
+        const AEvent = global.AEvent;
         // Check to see if the scenario alread exists.
         let ucObject = AUseCase.get(usecase);
         let snamenospace = scenario.name.replaceAll(/\s/g, '');

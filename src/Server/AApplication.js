@@ -3,7 +3,7 @@ const AClass = require("./AClass");
 const path = require("path");
 const fs = require("fs");
 const AIHelper = require(`./AIHelper`);
-const AEvent = require("./AEvent");
+const AEvent = global.AEvent;
 const AActor = require("./AActor");
 const AUseCase = require("./AUseCase");
 

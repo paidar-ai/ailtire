@@ -1,4 +1,4 @@
-const AEvent = require("./AEvent");
+const AEvent = global.AEvent;
 const path = require("path");
 const fs = require("fs");
 

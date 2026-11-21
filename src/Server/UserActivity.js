@@ -2,7 +2,7 @@ const fs = require("fs");
 const  _userActivityInstances = {};
 class UserActivity {
     constructor(opts) {
-        const AEvent = require('./AEvent');
+        const AEvent = global.AEvent;
         this.activity = opts.activity;
         this.actor = opts.actor;
         this.id = opts.activity.id;
@@ -17,7 +17,7 @@ class UserActivity {
         return _userActivityInstances;
     }
     complete(inputs) {
-        const AEvent = require('./AEvent');
+        const AEvent = global.AEvent;
         this.activity.inputs = inputs;
         let outputs = {};
         for (let oname in this.activity.activity.outputs) {

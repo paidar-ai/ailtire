@@ -119,7 +119,7 @@ module.exports = {
         return _workflowInstances[workflow.id];
     },
     create: (workflow) => {
-        const AEvent = require("./AEvent");
+        const AEvent = global.AEvent;
         const APackage = require("./APackage");
         let wfObj = _get(workflow.name);
         if(!wfObj) {

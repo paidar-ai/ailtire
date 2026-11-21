@@ -1,4 +1,4 @@
-const AEvent = require('../../src/Server/AEvent');
+const AEvent = global.AEvent;
 const AWorkflow = require('../../src/Server/AWorkflow');
 const AWorkflowInstance = require('../../src/Server/AWorkflowInstance');
 

@@ -1,4 +1,4 @@
-const AEvent = require("./AEvent");
+const AEvent = global.AEvent;
 const APackage = require("./APackage");
 const AMethod = require("./AMethod");
 const AIHelper = require("./AIHelper");
@@ -103,7 +103,7 @@ module.exports = {
     },
     create: (cls) => {
         const APackage = require('../../src/Server/APackage');
-        const AEvent = require("../../src/Server/AEvent");
+        const AEvent = global.AEvent;
 
         try {
             let pkg= null;

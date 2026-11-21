@@ -1,12 +1,12 @@
 const fs = require('fs');
 const path = require('path');
-const AEvent = require("./AEvent");
+const AEvent = global.AEvent;
 
 let _activityInstances = {};
 
 class AActivityInstance {
     constructor(opts) {
-        const AEvent = require('../../src/Server/AEvent');
+        const AEvent = global.AEvent;
         if (opts.load) {
             for (let aname in opts) {
                 if (aname !== 'load') {
@@ -108,7 +108,7 @@ class AActivityInstance {
     }
 
     skip() {
-        const AEvent = require('../../src/Server/AEvent');
+        const AEvent = global.AEvent;
         this.state = "skipped";
         this.finishedTime = new Date();
         this.save();
@@ -125,7 +125,7 @@ class AActivityInstance {
     }
 
     started() {
-        const AEvent = require('../../src/Server/AEvent');
+        const AEvent = global.AEvent;
         this.state = "inprogress";
         let variables = {};
         for (let vname in this.variables) {
@@ -137,7 +137,7 @@ class AActivityInstance {
     }
 
     complete() {
-        const AEvent = require('../../src/Server/AEvent');
+        const AEvent = global.AEvent;
         this.state = "completed";
         this.finishedTime = new Date();
         this.save();
@@ -146,7 +146,7 @@ class AActivityInstance {
     }
 
     failed(message) {
-        const AEvent = require('../../src/Server/AEvent');
+        const AEvent = global.AEvent;
         this.state = 'failed';
         this.message = "Error Running Activity:" + message;
         this.finishedTime = new Date();
@@ -156,7 +156,7 @@ class AActivityInstance {
     }
 
     blocked() {
-        const AEvent = require('../../src/Server/AEvent');
+        const AEvent = global.AEvent;
         this.state = "blocked";
         this.blockedTime = new Date();
         this.save();
@@ -164,7 +164,7 @@ class AActivityInstance {
     }
 
     execute(args) {
-        const AEvent = require('../../src/Server/AEvent');
+        const AEvent = global.AEvent;
         // Evaluate the args
         let variables = {};
         // Check to see if all of the previous activities are in a finished state.

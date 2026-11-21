@@ -78,6 +78,8 @@ module.exports = {
         workflow.capabilities = definition.capabilities || [];
         workflow.contextConfig = definition.contextConfig || {};
         workflow.planning = definition.planning || {};
+        workflow.executionMode = definition.executionMode || definition.runMode || (definition.mode === 'sequential' ? 'sequential' : 'parallel');
+        workflow.triggers = definition.triggers || [];
         workflow.completionPolicy = definition.completionPolicy || {mode: 'all'};
         workflow.enabled = definition.enabled !== false;
         for (const [name, stepData] of Object.entries(definition.steps || definition.activities || {})) {

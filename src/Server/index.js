@@ -7,7 +7,6 @@ const multer  = require('multer');
 const fs = require('fs');
 // const redis = require('socket.io-redis');
 const bodyParser = require("body-parser");
-const ASocketIOAdaptor = require('../Comms/ASocketIOAdaptor');
 
 const BootStrap = require('../../src/BootStrap');
 
@@ -416,6 +415,7 @@ function _setupDefaultServices(config) {
     // AStack.load('ailtire', 'local', design);
 }
 async function _setupAdaptors(config) {
+    const ASocketIOAdaptor = require('../Comms/ASocketIOAdaptor');
     global.ailtire.comms = { services: []};
 
     // Default should always be there. This is the websocket socket.io that communicates with the webinterface.

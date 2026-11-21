@@ -3,7 +3,6 @@ const AClass = require('../Server/AClass');
 const Action = require('../Server/Action');
 const clientio = require('socket.io-client');
 const ABaseCommsAdaptor = require('./ABaseCommsAdaptor');
-const AEvent = require('../Server/AEvent');
 const { Server } = require('socket.io');
 
 class ASocketIOAdaptor extends ABaseCommsAdaptor {
@@ -32,7 +31,7 @@ class ASocketIOAdaptor extends ABaseCommsAdaptor {
             this.localSockets.add(socket);
             socket.on('disconnect', () => this.localSockets.delete(socket));
             this._attachSocket(socket);
-            AEvent.addHandlers(this);
+            for (const event of Object.keys(global.handlers || {})) this.subscribe(event);
         });
     }
 

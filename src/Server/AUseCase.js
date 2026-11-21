@@ -11,7 +11,7 @@ module.exports = {
         return _getUseCase(name);
     },
     create: (usecase) => {
-        const AEvent = require("./AEvent");
+        const AEvent = global.AEvent;
         const APackage = require("./APackage");
         let ucObject = _getUseCase(usecase.name);
         if (!ucObject) {

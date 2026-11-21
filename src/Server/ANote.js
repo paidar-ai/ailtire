@@ -8,7 +8,7 @@ const AUseCase = require( "./AUseCase.js");
 const AWorkflow = require("./AWorkflow.js");
 const AActionItem = require("./AActionItem.js");
 const {pathToFileURL} = require('url');
-const AEvent = require("./AEvent.js");
+const AEvent = global.AEvent;
 
 class ANote {
     static _instances = [];

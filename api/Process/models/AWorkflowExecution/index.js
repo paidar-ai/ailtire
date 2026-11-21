@@ -8,6 +8,8 @@ class AWorkflowExecution {
             correlationId: {type: 'string'},
             causationId: {type: 'string'},
             rootRunId: {type: 'string'},
+            idempotencyKey: {type: 'string'},
+            trigger: {type: 'json'},
             inputs: {type: 'json'},
             outputs: {type: 'json'},
             context: {type: 'json'},
