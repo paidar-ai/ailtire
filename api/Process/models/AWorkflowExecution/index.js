@@ -5,6 +5,10 @@ class AWorkflowExecution {
         attributes: {
             workflowId: {type: 'string'},
             workflowVersion: {type: 'string', required: true},
+            executionKind: {type: 'string', description: 'Execution kind: workflow or agent.'},
+            agentId: {type: 'string', description: 'Agent identifier when executionKind is agent.'},
+            rootPath: {type: 'string', description: 'Workspace or repository root associated with the run.'},
+            target: {type: 'json', description: 'Execution target metadata.'},
             correlationId: {type: 'string'},
             causationId: {type: 'string'},
             rootRunId: {type: 'string'},

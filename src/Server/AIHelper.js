@@ -20,6 +20,27 @@ class AIHelper {
         }
         return _ask(messages);
     }
+
+    static async askForJson(messages){
+        if(!global.ai) {
+            let aiAdaptor = global.ailtire.ai.adaptor;
+            if(aiAdaptor) {
+                try {
+                    if(global.ailtire.ai) {
+                        global.ai = new aiAdaptor(global.ailtire.ai);
+                        global.ai.init();
+                    } else {
+                        return "";
+                    }
+                }
+                catch(e) {
+                    console.error("Error initializing AI:", e.message);
+                    return "";
+                }
+            }
+        }
+        return _askJson(messages);
+    }
     static async askForCode(messages) {
         if(!global.ai) {
             let aiAdaptor = global.ailtire.ai.adaptor;
@@ -42,25 +63,24 @@ class AIHelper {
         return _askForCode(messages);
     }
 
-    static async askForImage(messages, referenceImages = []) {
+    static async askForImage(messages, referenceImages = [], options = {}) {
         if(!global.ai) {
-            let aiAdaptor = global.ailtire.ai.adaptor;
+            const aiConfig = global.ailtire?.ai;
+            let aiAdaptor = aiConfig?.adaptor;
+            if (!aiAdaptor || !aiConfig) {
+                throw new Error('AI image generation is not configured: no AI adaptor is available.');
+            }
             if(aiAdaptor) {
                 try {
-                    if(global.ailtire.ai) {
-                        global.ai = new aiAdaptor(global.ailtire.ai);
-                        global.ai.init();
-                    } else {
-                        return "";
-                    }
+                    global.ai = new aiAdaptor(aiConfig);
+                    await global.ai.init();
                 }
                 catch(e) {
-                    console.error("Error initializing AI:", e.message);
-                    return "";
+                    throw new Error(`AI image adaptor initialization failed: ${e.message}`, {cause: e});
                 }
             }
         }
-        return await _askForImage(messages, referenceImages);
+        return await _askForImage(messages, referenceImages, options);
     }
 
     static async chat(userText, session) {
@@ -179,15 +199,32 @@ async function _ask(messages) {
     return "";
 }
 
-async function _askForImage(messages, referenceImages = []) {
+async function _askJson(messages) {
+    if(global.ai) {
+        try {
+            const content = await global.ai.chat({
+                messages: messages,
+                response_format: {type: 'json_object'}
+            });
+            return content;
+        }
+        catch(e) {
+            console.error("Calling OpenAI JSON Error:", e.message);
+        }
+    }
+    return "";
+}
+
+async function _askForImage(messages, referenceImages = [], imageOptions = {}) {
     if(!global.ai) {
-        return "";
+        throw new Error('AI image generation is not available: the AI adaptor was not initialized.');
     }
     try {
         const prompt = _messagesToPrompt(messages);
         const options = {
             prompt: prompt,
-            model: 'gpt-image-2'
+            model: imageOptions.model || 'gpt-image-2',
+            size: imageOptions.size
         };
         const images = Array.isArray(referenceImages)
             ? referenceImages
@@ -198,9 +235,8 @@ async function _askForImage(messages, referenceImages = []) {
         return await global.ai.generateImage(options);
     }
     catch(e) {
-        console.error("Calling OpenAI Image Error:", e.message);
+        throw new Error(`AI image provider request failed: ${e.message}`, {cause: e});
     }
-    return "";
 }
 
 function _messagesToPrompt(messages) {

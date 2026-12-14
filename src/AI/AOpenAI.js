@@ -60,13 +60,25 @@ class AOpenAI extends AIAdaptor {
         try {
             const completion = await this.client.chat.completions.create({
                 model: model,
-                messages: opts.messages
+                messages: opts.messages,
+                ...(opts.response_format ? {response_format: opts.response_format} : {})
             });
             return completion.choices[0].message.content.trim();
         } catch (error) {
             console.error("Error during chat completion:", error);
             throw error;
         }
+    }
+
+    async chatWithTools(opts) {
+        if (!this.client) this.init();
+        const completion = await this.client.chat.completions.create({
+            model: opts.model || this.model,
+            messages: opts.messages,
+            tools: opts.tools || [],
+            tool_choice: opts.tool_choice || 'auto'
+        });
+        return completion;
     }
     async generateImage(opts) {
         if (!this.client) {

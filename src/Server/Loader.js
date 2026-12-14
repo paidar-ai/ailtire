@@ -637,17 +637,10 @@ const loadDeploy = (package, prefix, dir) => {
                 let design = {};
                 if (contexts[env].hasOwnProperty('file')) {
                     if (!isFile(dir + '/' + contexts[env].file)) {
-                        if (!global.ailtire.hasOwnProperty('error')) {
-                            global.ailtire.error = [];
+                        if (global.ailtire?.debugStartup || process.env.AILTIRE_DEBUG_STARTUP === '1') {
+                            console.warn("Skipping missing optional stack file:", dir + '/' + contexts[env].file);
                         }
-                        global.ailtire.error.push({
-                            type: 'environment.contexts',
-                            object: {type: "environment", id: env, name: env},
-                            message: `Could not find the stack file: ${dir}/${contexts[env].file}`,
-                            data: dir,
-                            lookup: 'environment/list'
-                        });
-                        throw new Error("Could not find the stack file: " + dir + '/' + contexts[env].file);
+                        continue;
                     } else {
                         design = YAML.load(dir + '/' + contexts[env].file);
                     }
@@ -685,7 +678,9 @@ const loadDeploy = (package, prefix, dir) => {
                 }
                 global.deploy.envs[env][package.deploy.name] = package.deploy.envs[env];
             } catch(e) {
-                console.error(e.message);
+                if (global.ailtire?.debugStartup || process.env.AILTIRE_DEBUG_STARTUP === '1') {
+                    console.error(e.message);
+                }
             }
         }
     }

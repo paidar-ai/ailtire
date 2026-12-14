@@ -7,6 +7,16 @@ module.exports = {
     exits: {json: obj => obj},
     fn: async function (inputs) {
         const run = AWorkflowExecution.find(inputs.id);
+        if (!run && process.env.AILTIRE_EXECUTION_ID === inputs.id) {
+            return {progress: {
+                id: inputs.id,
+                state: 'Starting',
+                total: 0,
+                completed: 0,
+                percent: 0,
+                steps: []
+            }};
+        }
         if (!run) throw new Error(`Workflow execution not found: ${inputs.id}`);
         const steps = Object.values(run.steps || {}).map(step => ({
             id: step.id,

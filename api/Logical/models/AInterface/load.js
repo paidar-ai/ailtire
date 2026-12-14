@@ -48,6 +48,7 @@ module.exports = {
             apath = apath.toLowerCase();
             let details = require(file);
             details.package = package;
+            details.owner = package;
             details.path = apath;
             let interface = new AInterface(details);
 //            let action = Action.create(package, apath, details);

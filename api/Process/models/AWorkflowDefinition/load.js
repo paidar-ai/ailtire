@@ -82,6 +82,15 @@ module.exports = {
         workflow.triggers = definition.triggers || [];
         workflow.completionPolicy = definition.completionPolicy || {mode: 'all'};
         workflow.enabled = definition.enabled !== false;
+        // A replace reload must rebuild the graph rather than append a second
+        // copy of every step to the existing definition.
+        if (inputs.replace) {
+            // `steps` is a proxy-backed association. Assigning to
+            // workflow.steps invokes association add semantics and does not
+            // clear the existing collection.
+            workflow._associations = workflow._associations || {};
+            workflow._associations.steps = [];
+        }
         for (const [name, stepData] of Object.entries(definition.steps || definition.activities || {})) {
             const step = new AStepDefinition({id: `${id}:${name}`, name, type: stepData.type || 'task'});
             step.name = name;
@@ -100,10 +109,14 @@ module.exports = {
             step.appliesTo = stepData.appliesTo || {};
             step.dependencies = stepData.dependencies || stepData.dependsOn || [];
             step.dependencyNames = stepData.dependencies || stepData.dependsOn || [];
+            step.skipWhen = stepData.skipWhen;
+            step.repeatWhen = stepData.repeatWhen;
+            step.repeatSteps = stepData.repeatSteps;
             step.executionMode = stepData.executionMode || 'async';
             step.retryPolicy = stepData.retryPolicy || {};
             step.timeoutSeconds = stepData.timeoutSeconds;
             step.waitFor = stepData.waitFor;
+            step.humanRequest = stepData.humanRequest;
             step.AHumanRequest = stepData.AHumanRequest;
             step.workflow = workflow;
             workflow.addToSteps(step);

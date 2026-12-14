@@ -90,7 +90,10 @@ module.exports = {
                     if (context.hasOwnProperty('file')) {
                         const stackFile = path.resolve(dir, context.file);
                         if (!fs.existsSync(stackFile)) {
-                            throw new Error(`Could not find the stack file: ${stackFile}`);
+                            if (global.ailtire?.debugStartup || process.env.AILTIRE_DEBUG_STARTUP === '1') {
+                                console.warn(`Skipping missing optional stack file: ${stackFile}`);
+                            }
+                            continue;
                         }
                         const ext = path.extname(stackFile).toLowerCase();
                         if (ext === '.yaml' || ext === '.yml') {
@@ -138,7 +141,9 @@ module.exports = {
                     }
                     global.deploy.envs[env][retval.name] = environ;
                 } catch (e) {
-                    console.error(e.message);
+                    if (global.ailtire?.debugStartup || process.env.AILTIRE_DEBUG_STARTUP === '1') {
+                        console.error(e.message);
+                    }
                 }
             }
         }

@@ -372,7 +372,7 @@ async function _getSubInstances(clsname, retval) {
             retval[oname] = global._instances[clsname][oname];
         }
     } else {
-        let adaptor = global.ailtire.config.persist?.adaptor;
+        let adaptor = global.ailtire?.config?.persist?.adaptor;
         if (adaptor) {
             await adaptor.loadClass(clsname);
             if (global._instances.hasOwnProperty(clsname)) {

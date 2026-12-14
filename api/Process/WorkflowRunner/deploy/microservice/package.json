@@ -1,0 +1,7 @@
+{
+  "name": "_p_runner",
+  "version": "0.0.1",
+  "main": "server.js",
+  "scripts": {"start": "node server.js"},
+  "dependencies": {"@paidar-ai/ailtire": "file:../../../../..", "express": "^4.17.1"}
+}

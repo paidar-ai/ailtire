@@ -93,7 +93,9 @@ module.exports = {
         }
         // Check for the terminal state. If it is then log a warning.
         if(!statenet.hasOwnProperty(currentState)) {
-            console.error("Unknown State:", currentState);
+            if (global.ailtire?.debugStateNet || process.env.AILTIRE_DEBUG_STATENET === '1') {
+                console.error("Unknown State:", currentState);
+            }
             return _runMethod(proxy, event, args[0]);
             return;
         }

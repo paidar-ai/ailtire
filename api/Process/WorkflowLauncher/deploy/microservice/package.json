@@ -1,0 +1,8 @@
+{
+  "name": "ailtire-workflow-launcher",
+  "version": "0.0.1",
+  "private": true,
+  "main": "server.js",
+  "scripts": {"start": "node server.js"},
+  "dependencies": {"@paidar-ai/ailtire": "file:../../../../..", "express": "^4.17.1"}
+}

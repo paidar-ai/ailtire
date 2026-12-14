@@ -53,9 +53,11 @@ module.exports = {
         }
         for (let iname in obj.interface) {
             if (global._servicePaths.hasOwnProperty(iname)) {
-                if (global._servicePaths[iname] !== obj.name) {
+                const existing = global._servicePaths[iname];
+                const existingName = typeof existing === 'string' ? existing : existing?.name;
+                if (existingName !== obj.name) {
                     console.error("Service Interface Error:", iname, "already exists!");
-                    console.error(`Conflict with ${obj.name} and ${global._servicePaths[iname].name}`);
+                    console.error(`Conflict with ${obj.name} and ${existingName}`);
                 }
             } else {
                 global._servicePaths[iname] = obj;

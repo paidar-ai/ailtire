@@ -52,7 +52,9 @@ module.exports = {
 
         // If the current state is not defined then log an error and return.
         if(!obj.states[currentState]) {
-            console.error("Unknown State:", currentState);
+            if (global.ailtire?.debugStateNet || process.env.AILTIRE_DEBUG_STATENET === '1') {
+                console.error("Unknown State:", currentState);
+            }
             return;
         }
 

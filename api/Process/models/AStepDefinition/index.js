@@ -20,10 +20,14 @@ class AStepDefinition {
             appliesTo: {type: 'json'},
             dependencies: {type: 'json'},
             dependencyNames: {type: 'json', description: 'Stable dependency names from the workflow definition.'},
+            skipWhen: {type: 'string', description: 'Expression that skips this step when it resolves to true.'},
+            repeatWhen: {type: 'string', description: 'Expression that repeats the configured repeat steps when it resolves to true.'},
+            repeatSteps: {type: 'json', description: 'Step names to reset when repeatWhen resolves to true.'},
             executionMode: {type: 'string'},
             retryPolicy: {type: 'json'},
             timeoutSeconds: {type: 'number'},
             waitFor: {type: 'json'},
+            humanRequest: {type: 'json', description: 'Human input request definition for type="human" steps.'},
             AHumanRequest: {type: 'json'}
         },
         associations: {

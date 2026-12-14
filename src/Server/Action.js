@@ -12,6 +12,11 @@ const getFiles = source => fs.readdirSync(source).map(name => path.join(source, 
 const protocols = require('../security/protocols/index.js');
 const minimatch = require('minimatch')
 
+function inputTypeMatches(type, value) {
+    if (type === 'json' || type === 'any') return true;
+    return typeof value === type;
+}
+
 module.exports = {
     execute: async (action, inputs, env) => {
         let retval = await execute(action, inputs, env);
@@ -474,7 +479,9 @@ function toZodObject(inputs, title) {
 }
 
 function _updateRESTRoutes(server, path, action) {
-    console.log('Adding route', path);
+    if (String(process.env.AILTIRE_QUIET_ROUTES || '').toLowerCase() !== 'true') {
+        console.log('Adding route', path);
+    }
     if(path.includes('/upload')) {
         server.post('*' + path, async (req, res) => {
             req.url = req.url.replace(ailtire.config.urlPrefix, '');
@@ -536,7 +543,7 @@ const upload = async (action, inputs, env) => {
         let input = action.inputs[i];
         if (input.hasOwnProperty('required') && input.required) {
             if (inputs.hasOwnProperty(i)) {
-                if (typeof inputs[i] === input.type) {
+                if (inputTypeMatches(input.type, inputs[i])) {
                     finputs[i] = inputs[i];
                 } else {
                     console.error("Error with action:", action.friendlyName, action.description);
@@ -549,7 +556,7 @@ const upload = async (action, inputs, env) => {
     }
     for (let i in inputs) {
         if (action.inputs.hasOwnProperty(i)) {
-            if (typeof inputs[i] === action.inputs[i].type) {
+            if (inputTypeMatches(action.inputs[i].type, inputs[i])) {
                 finputs[i] = inputs[i];
             } else {
                 console.warn("Warning with action:", action.friendlyName, action.description);
@@ -610,7 +617,7 @@ const execute = async (action, inputs, env) => {
         let input = action.inputs[i];
         if (input.hasOwnProperty('required') && input.required) {
             if (inputs.hasOwnProperty(i)) {
-                if (typeof inputs[i] === input.type) {
+                if (inputTypeMatches(input.type, inputs[i])) {
                     finputs[i] = inputs[i];
                 } else {
                     console.error("Error with action:", action.friendlyName, action.description);
@@ -623,7 +630,7 @@ const execute = async (action, inputs, env) => {
     }
     for (let i in inputs) {
         if (action.inputs.hasOwnProperty(i)) {
-            if (typeof inputs[i] === action.inputs[i].type) {
+            if (inputTypeMatches(action.inputs[i].type, inputs[i])) {
                 finputs[i] = inputs[i];
             } else {
                 console.warn("Warning with action:", action.friendlyName, action.description);

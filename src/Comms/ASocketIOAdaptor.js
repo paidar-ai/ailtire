@@ -52,6 +52,13 @@ class ASocketIOAdaptor extends ABaseCommsAdaptor {
 
         const socket = clientio(`${target.protocol}//${target.host}`, {
             path,
+            // Peer connections are normally direct container-to-container or
+            // container-to-host connections. Prefer WebSocket so Socket.IO's
+            // polling handshake does not fail on Docker Desktop networking
+            // or a path-prefixed launcher endpoint. Polling remains available
+            // as a fallback for deployments that cannot upgrade to WebSocket.
+            transports: server.transports || ['websocket', 'polling'],
+            rememberUpgrade: true,
             reconnection: true,
             reconnectionAttempts: Infinity,
             reconnectionDelay: server.reconnectionDelay || 1000,

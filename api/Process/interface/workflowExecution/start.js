@@ -10,7 +10,9 @@ module.exports = {
         idempotencyKey: {type: 'string'},
         event: {type: 'json'},
         trigger: {type: 'json'},
-        runId: {type: 'string'}
+        runId: {type: 'string'},
+        rootPath: {type: 'string'},
+        target: {type: 'json'}
     },
     outputs: {execution: {type: 'json'}}, exits: {json: obj => obj},
     fn: async function (inputs) { return require('../../models/AWorkflowExecution/startRun').startRun(inputs); }

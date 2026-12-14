@@ -120,7 +120,10 @@ module.exports = {
 
          */
 
-        http.listen(config.listenPort, () => {
+        // Bind explicitly when running in a container. Without an explicit
+        // host Node may choose an IPv6-only listener, which makes a Swarm
+        // published IPv4 port accept and then immediately close connections.
+        http.listen(config.listenPort, config.listenHost || config.host || '0.0.0.0', () => {
             console.log("Listening on port: " + config.listenPort);
             // call the post configuration script.
             if(config.hasOwnProperty('post')) {
@@ -416,7 +419,10 @@ function _setupDefaultServices(config) {
 }
 async function _setupAdaptors(config) {
     const ASocketIOAdaptor = require('../Comms/ASocketIOAdaptor');
+    const workflowAuthority = require('../Process/workflowAuthority');
     global.ailtire.comms = { services: []};
+
+    await workflowAuthority.claim();
 
     // Default should always be there. This is the websocket socket.io that communicates with the webinterface.
     let myconfig = {
@@ -432,6 +438,28 @@ async function _setupAdaptors(config) {
             comms.http = http;
             comms.urlPrefix = config.urlPrefix;
             global.ailtire.comms.services.push( new comms.adaptor(comms) );
+        }
+    }
+    if (config.eventDispatcher && (!workflowAuthority.enforced() || workflowAuthority.owner())) {
+        const dispatcherConfig = config.eventDispatcher;
+        const Dispatcher = dispatcherConfig.adaptor || require('../Process/AKafkaEventDispatcher');
+        global.ailtire.eventDispatcher = new Dispatcher(dispatcherConfig);
+        if (typeof global.ailtire.eventDispatcher.start === 'function') {
+            await global.ailtire.eventDispatcher.start(async event => {
+                if (!global.AWorkflowExecution?.routeEvent) return;
+                const eventStore = require('../Process/workflowEventStore');
+                const rootPath = event.rootPath || event.payload?.rootPath || global.ailtire.baseDir;
+                const queued = await eventStore.enqueue(event, rootPath);
+                if (queued.duplicate) return queued.record;
+                try {
+                    const result = await global.AWorkflowExecution.routeEvent({event}, {event: 'workflow.event.routed'});
+                    await eventStore.update(queued.record, rootPath, {status: 'completed', completedAt: new Date().toISOString(), result});
+                    return result;
+                } catch (error) {
+                    await eventStore.update(queued.record, rootPath, {status: 'failed', attempts: (queued.record.attempts || 0) + 1, error: {message: error.message}});
+                    throw error;
+                }
+            });
         }
     }
     if(config.ai) {
@@ -452,7 +480,11 @@ function _setupPeerConnections(config) {
     // Peer connections are initiated during startup, but ASocketIOAdaptor
     // keeps retrying until the peer is available. This makes startup order
     // independent and also allows peers to restart without reconfiguration.
-    let peers = _peersFromDeployment(config);
+    // Standalone services such as the generic workflow runner may provide
+    // explicit peers while intentionally opting out of deployment-wide peer
+    // discovery. Without this distinction, the runner discovers the default
+    // web service at localhost:3000 and emits misleading retry noise.
+    let peers = config.disablePeerDiscovery ? [] : _peersFromDeployment(config);
     if (peers.length === 0) {
         peers = config.peers || config.servers || [];
     }

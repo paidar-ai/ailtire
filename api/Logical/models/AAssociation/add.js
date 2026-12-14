@@ -95,7 +95,7 @@ module.exports = {
                     parent._persist = {dirty: true};
                     return parent._associations[obj.name];
                 } else {
-                    console.error("Assignment is the wrong type: ", obj.type, " expected, recieved ", inputs.item.definition.name);
+                console.error("Assignment is the wrong type: ", obj.type, " expected, recieved ", inputs.item.definition.name);
                     return obj.item;
                 }
             } catch (e) { // the user could have passed in a object that is not an instance of a Proxy. This would mean they want to create one.

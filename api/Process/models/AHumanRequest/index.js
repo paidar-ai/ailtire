@@ -6,6 +6,7 @@ class AHumanRequest {
             prompt: {type: 'string', required: true},
             form: {type: 'json'},
             assignee: {type: 'string'},
+            baseDir: {type: 'string', description: 'Filesystem directory containing the durable task and response files.'},
             requestedAt: {type: 'string'},
             respondedAt: {type: 'string'}
         },

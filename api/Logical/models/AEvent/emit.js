@@ -1,6 +1,7 @@
 const AClass = require("../../../../src/Server/AClass");
 const Action = require("../../../../src/Server/Action");
 const funcHandler = require("../../../../src/Proxy/MethodProxy");
+const eventStore = require("../../../../src/Process/workflowEventStore");
 module.exports = {
     friendlyName: 'emit',
     description: 'Description of the method',
@@ -52,15 +53,41 @@ module.exports = {
             // Workflow routing is a first-class Ailtire concern. Keep it on the
             // normalized event path so external events and internal completion
             // events can both start or advance workflow executions.
-            if (global.AWorkflowExecution?.routeEvent && nevent !== 'workflow.event.routed') {
-                Promise.resolve(global.AWorkflowExecution.routeEvent({event: {
+            const internalWorkflowStateEvent = /^a(?:step|workflow)execution\./i.test(nevent)
+                || /^workflow\.runner\./i.test(nevent);
+            if (global.AWorkflowExecution?.routeEvent && nevent !== 'workflow.event.routed' && !internalWorkflowStateEvent) {
+                global.ailtire = global.ailtire || {};
+                const eventId = sdata?.id || sdata?.deliveryId || `${nevent}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+                const routedEvent = {event: {
                     type: nevent,
                     payload: sdata?.payload === undefined ? sdata : sdata.payload,
                     correlationId: sdata?.correlationId,
-                    id: sdata?.id || sdata?.deliveryId
-                }}, {event: 'workflow.event.routed'})).catch(error => {
-                    console.error(`Unable to route workflow event ${nevent}:`, error.message);
-                });
+                    id: eventId
+                }};
+                const queue = global.ailtire.workflowEventQueue || Promise.resolve();
+                global.ailtire.workflowEventQueue = queue
+                    .then(async () => {
+                        const rootPath = sdata?.rootPath || sdata?.payload?.rootPath || global.ailtire.baseDir;
+                        const queued = await eventStore.enqueue({...routedEvent.event, rootPath, createdAt: new Date().toISOString()}, rootPath);
+                        if (queued.duplicate) return queued.record;
+                        if (global.ailtire.eventDispatcher?.publish) {
+                            await global.ailtire.eventDispatcher.publish({...routedEvent.event, rootPath});
+                            return queued.record;
+                        }
+                        const routed = await global.AWorkflowExecution.routeEvent(routedEvent, {event: 'workflow.event.routed'});
+                        await eventStore.update(queued.record, rootPath, {status: 'completed', completedAt: new Date().toISOString(), result: routed});
+                        return routed;
+                    })
+                    .catch(error => {
+                        const rootPath = sdata?.rootPath || sdata?.payload?.rootPath || global.ailtire.baseDir;
+                        eventStore.enqueue({...routedEvent.event, createdAt: new Date().toISOString()}, rootPath)
+                            .then(queued => eventStore.update(queued.record, rootPath, {status: 'failed', attempts: (queued.record.attempts || 0) + 1, error: {message: error.message}}))
+                            .catch(() => {});
+                        global.ailtire.workflowEventFailures = global.ailtire.workflowEventFailures || [];
+                        global.ailtire.workflowEventFailures.push({event: nevent, id: eventId, error: error.message, timestamp: new Date().toISOString()});
+                        console.error(`Unable to route workflow event ${nevent}:`, error.message);
+                        if (process.env.TAIC_WORKFLOW_DEBUG === '1') console.error(error.stack);
+                    });
             }
             // Check to see if the current server handles this event.
             // If it does then call the Call the handlers defined.
@@ -76,7 +103,7 @@ module.exports = {
 
 const callActions = async (event, data) => {
     // This is first class object assigned to a class.
-    if (data.obj.hasOwnProperty('definition') && data.obj.hasOwnProperty('_attributes')) {
+    if (data?.obj && data.obj.hasOwnProperty('definition') && data.obj.hasOwnProperty('_attributes')) {
         let cls = AClass.getClass({name:{name: data.obj.definition.name}});
         data.obj = await cls.findDeep(data.obj._attributes.id);
     }
