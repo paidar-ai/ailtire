@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const {migrateGenAIProviderMetadata} = require('../../../../src/AI/GenAIProviderMetadata');
 
 module.exports = {
     friendlyName: 'load',
@@ -10,6 +11,10 @@ module.exports = {
             type: 'string',
             required: true,
             description: 'The filename of the provider to load (filename without .json)'
+        },
+        legacyCredentialRef: {
+            type: 'string',
+            description: 'Explicit administrator mapping for one-time apiKey migration'
         }
     },
     outputs: {
@@ -37,14 +42,17 @@ module.exports = {
 
         // Read and parse
         const json = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+        const metadata = migrateGenAIProviderMetadata(json, {legacyCredentialRef: inputs.legacyCredentialRef});
 
         // Reconstruct the provider
         let provider;
         provider = new GenAIProvider({
             name: json.name,
             adaptorName: json.adaptorName,
-            apiKey: json.apiKey,
-            defaultModelName: json.defaultModelName
+            credentialRef: metadata.credentialRef,
+            defaultModelName: metadata.defaultModelName,
+            url: metadata.url,
+            adaptorName: metadata.adaptorName
         });
 
         // Return the instance

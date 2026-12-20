@@ -72,7 +72,7 @@ class AService {
             let service = AService.findByPath(actionName);
             console.log("Could not find local Service:", actionName);
             console.log("Running via REST service!");
-            return await service.call(actionName, opts);
+            return await service.call(actionName, opts, env);
         }
     }
 
@@ -111,7 +111,7 @@ class AService {
             .map((item) => item.port);
     }
 
-    async call(actionName, postData) {
+    async call(actionName, postData, env) {
         const inter = this.#findInterfaceByPath(actionName);
         const host = inter.host || 'localhost';
         const port = inter.port || 3000;
@@ -129,9 +129,13 @@ class AService {
             attempts++;
             try {
                 // Perform the POST request
-                let response =  await axios.post(url, postData);
+                const payload = env?.protectedRemote
+                    ? {protectedAction: postData, protectedTransport: env.protectedRemote.sign(postData)}
+                    : postData;
+                let response =  await axios.post(url, payload);
                 return response.data;
             } catch (e) {
+                if (env?.protectedRemote) throw new Error('Protected remote action failed');
                 console.error(`Attempt ${attempts}/${retry} failed for POST ${url}:`, e.message);
                 this.launchContainer();
                 await new Promise(res => setTimeout(res, 1000)); // Delay 1 second

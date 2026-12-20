@@ -1,6 +1,7 @@
 const AOpenAI = require("../../../../src/AI/AOpenAI");
 const AOVMS = require("../../../../src/AI/AOVMS");
 const AOLlama = require("../../../../src/AI/AOLlama");
+const {migrateGenAIProviderMetadata} = require("../../../../src/AI/GenAIProviderMetadata");
 
 module.exports = {
     friendlyName: 'create',
@@ -16,21 +17,23 @@ module.exports = {
     exits: {},
 
     fn: function (obj, inputs, env) {
+        Object.assign(obj._attributes, migrateGenAIProviderMetadata(obj._attributes));
         if (!obj.adaptorName) {
             obj.adaptorName = "ollama";
         }
+        const adaptorConfig = {...obj._attributes, resolveCredential: global.ailtire?.credentialResolver};
         switch (obj.adaptorName) {
             case "ollama":
-                obj._adaptor = new AOLlama(obj._attributes);
+                obj._adaptor = new AOLlama(adaptorConfig);
                 break;
             case 'openai':
-                obj._adaptor = new AOpenAI(obj._attributes);
+                obj._adaptor = new AOpenAI(adaptorConfig);
                 break;
             case 'ovms':
-                obj._adaptor = new AOVMS(obj._attributes);
+                obj._adaptor = new AOVMS(adaptorConfig);
                 break;
             default:
-                obj._adaptor = new AOLlama(obj._attributes);
+                obj._adaptor = new AOLlama(adaptorConfig);
                 break;
         }
         return obj;

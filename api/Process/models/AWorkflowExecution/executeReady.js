@@ -46,6 +46,12 @@ module.exports = {
     inputs: {},
     fn: async function (obj, inputs) {
         const completed = [];
+        // Older executions persisted the step name only in _attributes. The
+        // execution engine uses step.name for dependency routing and context
+        // output keys, so normalize it before evaluating any ready step.
+        for (const step of Object.values(obj.steps || {})) {
+            if (!step.name) step.name = step._attributes?.name || step.stepDefinition?.name || String(step.id || '').split(':').pop();
+        }
         const workflowInputs = {...(obj._attributes?.inputs || {})};
         const workflowDefinitionInputs = obj.definition?._attributes?.inputs || obj.definition?.inputs || {};
         for (const [name, inputDefinition] of Object.entries(workflowDefinitionInputs)) {
@@ -202,6 +208,19 @@ module.exports = {
                         event: Object.values(obj.events || {}).flat().at(-1)
                     };
                     const workflowTools = obj.definition?.tools || obj.workflow?.tools || [];
+                    const protectedContext = obj.agentExecutionContext || definition.agent?.protectedAgentContext || step.agentExecutionContext;
+                    if (protectedContext?.verified === true) {
+                        Object.assign(context, {
+                            protected: true,
+                            principalId: protectedContext.principalId,
+                            actionId: protectedContext.actionId,
+                            runnerProfile: protectedContext.runnerProfile,
+                            workflowTools: protectedContext.workflowTools || workflowTools,
+                            approval: protectedContext.approval,
+                            verifyApproval: protectedContext.verifyApproval,
+                            now: protectedContext.now
+                        });
+                    }
                     const declaredTools = definition.agent?.tools || definition.tools || [];
                     context.toolCatalog = workflowTools;
                     context.allowedTools = declaredTools.length
@@ -347,12 +366,21 @@ module.exports = {
         const steps = Object.values(obj.steps || {});
         if (!failed && steps.length && steps.every(step => ['Completed', 'Skipped'].includes(step._state || step.state))) {
             obj.completed();
+            // The generated lifecycle helper does not reliably update the
+            // in-memory state before this runner emits its terminal event.
+            // Set the modeled state explicitly so persistence, subscribers,
+            // and resume checks all observe the same terminal state.
+            obj._state = 'Completed';
+            await obj.save();
+            if (typeof global.ailtire?.workflowStateWriter === 'function') {
+                await global.ailtire.workflowStateWriter(obj);
+            }
             if (global.AEvent?.emit) {
                 global.AEvent.emit({event: 'workflow.completed', data: {
                     type: 'workflow.completed',
                     workflowExecutionId: obj.id,
                     workflowId: obj.workflowId,
-                    state: obj._state || obj.state
+                    state: 'Completed'
                 }});
             }
             if (global.AFileSystemWatcher?.stop) {

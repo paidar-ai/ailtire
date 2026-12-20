@@ -2,6 +2,7 @@ module.exports = {
     CredentialManager: require('./CredentialManager'),
     CredentialProvider: require('./CredentialProvider'),
     AuthenticationHandler: require('./AuthenticationHandler'),
+    ReauthorizationState: require('./ReauthorizationState'),
     providers: {
         OnePasswordConnect: require('./providers/OnePasswordConnect'),
         MockProvider: require('./providers/MockProvider'),

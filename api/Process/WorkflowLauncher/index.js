@@ -18,6 +18,8 @@ async function launch(options = {}) {
         trigger: options.trigger || {type: 'manual'},
         mode: options.mode || process.env.AILTIRE_WORKFLOW_LAUNCH_MODE || 'in-process',
         runnerImage: options.runnerImage,
+        profileId: options.profileId,
+        pilotId: options.pilotId,
         environment: options.environment || {},
         keepRunnerAlive: options.keepRunnerAlive === true
     };

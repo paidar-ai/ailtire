@@ -30,6 +30,8 @@
     "homepage": "https://github.com/paidar-ai/ailtire#readme",
     "license": "ISC",
     "dependencies": {
+        "@aws-sdk/client-s3": "^3.1192.0",
+        "@google-cloud/storage": "^9.1.0",
         "@modelcontextprotocol/sdk": "^1.17.2",
         "axios": "latest",
         "bcrypt": "^6.0.0",

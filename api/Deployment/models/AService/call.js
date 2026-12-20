@@ -51,14 +51,14 @@ module.exports = {
         }
         console.log("Could not find local Service:", inputs.actionName);
         console.log("Running via REST service!");
-        return await _invoke(service, inputs.actionName, inputs.opts || {});
+        return await _invoke(service, inputs.actionName, inputs.opts || {}, env?.protectedRemote);
     }
 };
 
 const path = require('path');
 const fs = require('fs');
 
-const _invoke = async (service, actionName, opts) => {
+const _invoke = async (service, actionName, opts, protectedRemote) => {
     const inter = _findInterface(service, actionName);
     const host = inter.host || 'localhost';
     const port = inter.port || 3000;
@@ -76,9 +76,13 @@ const _invoke = async (service, actionName, opts) => {
         attempts++;
         try {
             // Perform the POST request
-            let response =  await axios.post(url, opts);
+            const payload = protectedRemote
+                ? {protectedAction: opts, protectedTransport: protectedRemote.sign(opts)}
+                : opts;
+            let response =  await axios.post(url, payload);
             return response.data;
         } catch (e) {
+            if (protectedRemote) throw new Error('Protected remote action failed');
             console.error(`Attempt ${attempts}/${retry} failed for POST ${url}:`, e.message);
             if (!isRetryableRequestError(e) || attempts >= retry) {
                 throw e;
@@ -173,3 +177,5 @@ const _processArguments = (action, opts) => {
     }
     return retval;
 }
+
+module.exports._invoke = _invoke;

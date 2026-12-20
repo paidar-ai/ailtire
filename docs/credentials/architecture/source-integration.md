@@ -1,0 +1,36 @@
+# Source integration map and baseline evidence
+
+Workflow source baseline [e7b57b0](https://github.com/paidar-ai/ailtire/commit/e7b57b07cc657b206d4caf3d8705109e7674268b), 59 changed files in workflow rewrite. Current master [bd7d44f](https://github.com/paidar-ai/ailtire/commit/bd7d44fc11b45ca1cee5897b849035692ad94bce) adds only the credential prototype files; it does not change the workflow source paths below. Revalidate all paths and line locations in the local checkout.
+
+| Source | Observed baseline behavior | Required change |
+|---|---|---|
+| `api/Process/WorkflowLauncher/index.js` | calls `p/workflowexecution/launch` with environment, mode, target | pass profile identifier, not raw secrets; resolve approved profile server-side |
+| `api/Process/interface/workflowExecution/launch.js` | creates service, mounts Docker socket unconditionally, merges input environment, publishes ingress port, logs command | enforce trusted profiles; reserve runtime keys, deny unknown env and mounts, omit socket/port by default for protected profiles, attach named secrets/network, log safe metadata only; pin image |
+| `api/Process/WorkflowRunner/deploy/microservice/server.js` | loads only `api/Process`; dynamic npm install and require; generated action wrapper drops env; bridges console to events and saves snapshots | load credential package only for trusted profiles, initialize registry; validate bundle provenance/realpaths, preserve credential declaration and inject restricted client through wrapper; sanitize logs/errors; no credential values in snapshots |
+| `src/Server/Action.js` | local action entrypoint, conditional auth and policy, permissive input handling; error handling may suppress failures | trusted caller context, strict protected-action validation, bind declared credentials after authorization, sanitize errors, propagate failures; review all dispatch variants, auto routes and MCP mapping |
+| `api/Deployment/models/AService/call.js` | local dispatch through Action; remote axios POST, retries | propagate trusted execution context locally, authenticated remote invocation; destination resolves secrets; safe errors/idempotency |
+| `src/Server/AService.js` | alternate service path, retries and launchContainer | determine active path; same constraints, no raw secret transport |
+| `api/Process/models/AWorkflowDefinition/load.js` | registers workflow-local activities, maps step fields | preserve approved profile and required metadata; not a source of trust |
+| `api/Process/models/AWorkflowExecution/executeReady.js` | agent/human/service branches; output contracts, event payloads and history | trusted action identity, intersect tools, sanitized outputs/errors; no material in context |
+| `src/AI/AAgentRunner.js` | resolve tools, policy allowlist overrides context, direct tool.fn, per-iteration budget, global.ai singleton | intersection, default deny, strict args, actual call count, service-backed protected tools, projected result, per-provider credential-keyed adaptor |
+| `api/Process/models/AAgentExecution/activate.js` | changed in rewrite | inspect direct agent activation and enforce same invocation rules |
+| `api/Process/models/AAIAgent/index.js` | provider/model settings | optional model credentialRef; no plaintext |
+| `api/GenAI/models/GenAIProvider/{index,create,load,save,init}.js` | stores apiKey attribute; save serializes attributes; load reconstructs key | reference migration; explicit safe serialization, resolve privately at initialization; rotate legacy exposed keys |
+| `src/AI/AOpenAI.js` | constructor takes key, environment fallback; logs errors | ephemeral private adapter config, safe errors; refresh/recreate on credential generation change |
+| `src/Server/AIHelper.js` | generated-code eval remains | isolate/disable eval path in any credential-bearing process before live secrets |
+| `src/security/protocols/{cli,rest,mcp}.js` | default signing key fallback; CLI wildcard for missing permissions | require signing key; remove wildcard fallback; verify actor, issuer/audience as applicable; do not rely on global auth toggle for protected actions |
+| `api/Process/models/AToolBox/addMcpServer.js` | HTTP MCP discovery without credential profile | later authenticate fixed endpoints using approved profile; register tool metadata only |
+| `src/Process/{workflowAuthority,executionLock,workflowPolicy}.js` | file-backed ownership/locks and enablement | useful pattern, not a distributed credential refresh lock or authorization engine |
+| `src/Process/contractValidator.js` | basic schema checks | strengthen protected operation input/output validation (unknown fields, nested shapes, required, limits) |
+| `src/Process/{AKafkaEventDispatcher,workflowEventStore}.js` | workflow event distribution/persistence | metadata-only credential events; no raw errors or secret values |
+| `test/process/agentWorkflow.test.js` | tests normal agent execution, authority, locks and event dedupe | add negative authorization, protected tool, output and concurrency tests |
+
+## Important integration details
+- The current runner constructs `fn: inputs => fn(inputs || {}, {workflow, workspaceRoot, activityRoot})`. Change wrapper to receive `env` and explicitly pass only the restricted client/context needed by the activity; preserve async return semantics. Both loader paths must retain trusted credential metadata and canonical action names.
+- `Action.execute` is a common local seam but not the only execution path. Trace direct model methods, MCP mapping, `ATool.fn`, legacy workflow paths and remote dispatch before declaring full coverage. Protect by denying access in runtime when identity is missing; do not infer trust from a caller-supplied `env` object. Prefer internally created context (private symbol or AsyncLocalStorage plus validated principal) and never serialize it.
+- Agent tool authority is the intersection of runner profile, workflow catalog/allowlist, agent policy and actor/action policy. Missing explicit permission is deny for protected tools. A tool call cannot grant itself credentials. Expose only typed business tools, never a generic authenticated HTTP or secret resolution tool.
+- The new runner loads dependencies at runtime with `npm ci` or `npm install` and `--ignore-scripts`; this does not establish code safety. For credential-enabled profiles require reviewed immutable bundles and lockfiles, canonical paths and approved images. Prefer prebuilt images and avoid network package installation at execution time.
+- Existing authority and file lock mechanisms do not prove mutual exclusion across workspaces/nodes. Keep non-rotating OAuth in MVP, with explicit provider verification. Do not implement automatic rotating token writes until durable owner/fencing and recovery are established.
+
+## Source references
+All links refer to the pinned commit or repository tree. [Commit diff](https://github.com/paidar-ai/ailtire/commit/e7b57b07cc657b206d4caf3d8705109e7674268b), [Process](https://github.com/paidar-ai/ailtire/tree/e7b57b07cc657b206d4caf3d8705109e7674268b/api/Process), [runtime](https://github.com/paidar-ai/ailtire/tree/e7b57b07cc657b206d4caf3d8705109e7674268b/src). Static inspection only, not a complete audit or execution of the framework.

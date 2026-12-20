@@ -7,9 +7,9 @@ class GenAIProvider {
                 type: 'string',
                 description: 'Provider identifier (e.g. "default", "ailtire", "openai")'
             },
-            apiKey: {
+            credentialRef: {
                 type: 'string',
-                description: 'API key or token for that provider'
+                description: 'Server-owned credential reference; secret material is never persisted'
             },
             defaultModelName: {
                 type: 'string',

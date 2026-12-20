@@ -67,6 +67,7 @@ async function restoreCheckpoint(definition, inputs, executionId) {
     for (const [index, stepDefinition] of definitionSteps(definition).entries()) {
         const saved = savedSteps[stepDefinition.name] || {};
         const step = new AStepExecution({id: `${executionId}:${stepDefinition.name}`});
+        step.name = stepDefinition.name;
         step._attributes.name = stepDefinition.name;
         step.attempt = saved.attempt || 1;
         step.stepDefinition = stepDefinition;
@@ -139,6 +140,7 @@ async function startDefinitionRunUnlocked(definition, inputs) {
     run.workflowId = definition.id;
     run.workflowVersion = inputs.workflowVersion || definition.version;
     run.executionKind = inputs.executionKind || 'workflow';
+    run.agentExecutionContext = inputs.agentExecutionContext || inputs.protectedAgentContext;
     run.agentId = inputs.agentId;
     run.rootPath = inputs.rootPath;
     run.target = inputs.target;
@@ -155,9 +157,9 @@ async function startDefinitionRunUnlocked(definition, inputs) {
 
     for (const [index, stepDefinition] of definitionSteps(definition).entries()) {
         const step = new AStepExecution({id: `${id}:${stepDefinition.name}`});
-        // AStepExecution does not declare `name` as a modeled attribute, but
-        // the execution engine and completion events need the definition name
-        // to correlate dependencies and human requests.
+        step.name = stepDefinition.name;
+        // Keep the modeled and attribute-backed name aligned so dependency
+        // routing and human responses survive serialization and resume.
         step._attributes.name = stepDefinition.name;
         step.attempt = 1;
         step.stepDefinition = stepDefinition;
@@ -219,6 +221,7 @@ function agentWorkflowDefinition(agent) {
     step.type = 'agent';
     step.ref = agentId;
     step.agent = agent;
+    step.agentExecutionContext = agent.protectedAgentContext;
     step.emits = agent.emits || {};
     step.inputs = Object.fromEntries(Object.keys(agent.inputs || {}).map(name => [name, `$inputs.${name}`]));
     step.outputs = agent.outputs || {};
@@ -237,7 +240,8 @@ async function startAgentRun(inputs) {
         workflowId: definition.id,
         workflowVersion: definition.version,
         executionKind: 'agent',
-        agentId: agent.id || agent.name
+        agentId: agent.id || agent.name,
+        agentExecutionContext: agent.protectedAgentContext || inputs.agentExecutionContext || inputs.protectedAgentContext
     });
 }
 

@@ -59,6 +59,7 @@ module.exports = {
         const step = request.step;
         const workflow = request.workflow;
         if (step) {
+            if (!step.name) step.name = step._attributes?.name || step.stepDefinition?.name || request.stepName;
             // Expose submitted form fields directly as step outputs. Task inputs
             // commonly resolve values as `${steps.<humanStep>.outputs.field}`;
             // nesting the response only under `human` makes those expressions

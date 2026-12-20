@@ -11,6 +11,7 @@ const getFiles = source => fs.readdirSync(source).map(name => path.join(source, 
 
 const protocols = require('../security/protocols/index.js');
 const minimatch = require('minimatch')
+const {executeLocalProtectedAction, executeAuthenticatedRemoteAction} = require('../Process/ActionCredentialBinding');
 
 function inputTypeMatches(type, value) {
     if (type === 'json' || type === 'any') return true;
@@ -597,6 +598,46 @@ const upload = async (action, inputs, env) => {
 }
 
 const execute = async (action, inputs, env) => {
+    const remoteEnvelope = env?.req?.body?.protectedAction && env?.req?.body?.protectedTransport
+        ? env.req.body
+        : null;
+    if (remoteEnvelope) {
+        try {
+            const runtime = global.ailtire?.protectedRemoteAuthenticator;
+            const manager = global.ailtire?.credentialManager;
+            if (!runtime || typeof runtime.authenticate !== 'function' || !manager || !action.protectedIdentity) throw new Error('Protected remote receiver unavailable');
+            const result = await executeAuthenticatedRemoteAction({
+                request: remoteEnvelope.protectedAction,
+                envelope: remoteEnvelope.protectedTransport,
+                authenticate: (request, envelope) => runtime.authenticate(request, envelope),
+                manager,
+                actionIdentity: action.protectedIdentity,
+                declarations: action.credentials || [],
+                resultFields: action.resultFields,
+                execute: (boundInputs, boundEnv) => {
+                    const nextEnv = {...env, req: {...env.req}, protectedAction: undefined, credentials: boundEnv.credentials};
+                    delete nextEnv.req.body;
+                    return execute(action, boundInputs, nextEnv);
+                }
+            });
+            return result;
+        } catch (_) {
+            throw new Error('Protected remote action failed');
+        }
+    }
+    if (env?.protectedAction) {
+        const request = env.protectedAction;
+        const manager = request.manager || global.ailtire?.credentialManager;
+        return executeLocalProtectedAction({
+            manager,
+            actionIdentity: request.actionIdentity,
+            declarations: request.declarations || action.credentials || [],
+            context: request.context,
+            inputs,
+            resultFields: request.resultFields || action.resultFields,
+            execute: (boundInputs, boundEnv) => execute(action, boundInputs, {...env, protectedAction: undefined, credentials: boundEnv.credentials})
+        });
+    }
     // check the iputs
     // Add the body of the env.req to the inputs.
     // This handles POST REST items.

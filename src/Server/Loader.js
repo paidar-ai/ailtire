@@ -5,6 +5,7 @@ const classProxy = require('../Proxy/ClassProxy');
 const packageProxy = require('../Proxy/PackageProxy');
 const apiGenerator = require('../Documentation/api');
 const YAML = require('yamljs');
+const BootStrap = require('../BootStrap');
 
 module.exports = {
     analyze: (package) => {
@@ -14,6 +15,14 @@ module.exports = {
             global.ailtire = {
                 config: {'baseDir': dir}
             }
+        }
+        // Loader is also a public entry point used by CLI, documentation and
+        // tests. Those callers do not necessarily pass through Server.listen,
+        // which normally runs BootStrap.init first. Bootstrap before loading
+        // directories so module discovery has the same framework globals in
+        // both paths. Do not reinitialize an application's existing bootstrap.
+        if (!global.AActor || !global.AClass || !global.APackage || !global.AEvent) {
+            BootStrap.init(dir);
         }
         global.actors = {};
         global.actions = global.actions || {}; // Allow actions to be added programattically
@@ -38,8 +47,15 @@ module.exports = {
 
 const _loadNotes = () => {
     try {
-        ANote.loadDirectory(path.resolve('./.notes'));
-        global.notes = ANote.list();
+        const notesDir = path.resolve(global.appBaseDir || global.ailtire?.baseDir || '.', '.notes');
+        if (typeof ANote.loadAll === 'function') {
+            global.notes = ANote.loadAll({dir: notesDir}) || [];
+        } else if (typeof ANote.loadDirectory === 'function') {
+            ANote.loadDirectory(notesDir);
+            global.notes = ANote.list();
+        } else {
+            global.notes = [];
+        }
         return global.notes;
     } catch (e) {
         console.error("_loadNotes Error:", e);
@@ -99,7 +115,7 @@ const processDirectory = dir => {
     // Check the actors first
     let actorDir = dir + '/actors';
     if (isDirectory(actorDir)) {
-        AActor.loadAll(actorDir);
+        AActor.loadAll({dir: actorDir});
     }
     let package = null;
     let apiDir = dir + '/api';
@@ -128,7 +144,7 @@ const getFiles = source => fs.readdirSync(source).map(name => path.join(source, 
 
 let reservedDirs = {
     actors: (package, prefix, dir) => {
-        AActor.loadAll(dir);
+        AActor.loadAll({dir});
     }, node_modules: (package, prefix, dir) => {
         // Do Nothing.
         // Just skip
@@ -153,7 +169,7 @@ let reservedDirs = {
             // let modelDir = models[i].replace(/\\/g,'/');
             let modelDir = models[i];
             // let model = path.basename(modelDir);
-            AClass.load(package, modelDir);
+            AClass.load({package, dir: modelDir});
         }
     }, workflows: (package, prefix, dir) => {
         loadWorkflows(package, "", dir);
@@ -812,9 +828,15 @@ const loadClassMethods = (mClass, mDir) => {
 };
 // Now read the directory and then traverse down each subdirectory that is not in the list above.
 const loadDirectory = (dir, prefix) => {
+    if (!fs.existsSync(path.join(dir, 'index.js'))) {
+        return null;
+    }
     let dirs = getDirectories(dir);
     // Get the package definition from the index.js file.
     let package = require(dir + '/index.js');
+    if (!package || typeof package.name !== 'string') {
+        return null;
+    }
     if (package.shortname) {
         prefix += '/' + package.shortname;
     }
@@ -827,6 +849,9 @@ const loadDirectory = (dir, prefix) => {
                 reservedDirs[file](package, prefix, path.join(dir, file));
             } else {
                 let subpackage = loadDirectory(path.join(dir, file), prefix);
+                if (!subpackage) {
+                    continue;
+                }
                 if (!package.hasOwnProperty('subpackages')) {
                     package.subpackages = {};
                 }
@@ -1344,8 +1369,16 @@ const processModelIncludefile = (package, dir) => {
 }
 
 function _loadWorkflowInstances() {
-    let AWorkFlowInstance = require('./AWorkflowInstance');
-    AWorkFlowInstance.loadAll();
+    try {
+        let AWorkFlowInstance = require('./AWorkflowInstance');
+        AWorkFlowInstance.loadAll();
+    } catch (error) {
+        // Workflow instance restoration is optional during package discovery.
+        // Keep package/model loading available while preserving the exact
+        // bootstrap failure for the caller's diagnostics and baseline report.
+        global.ailtire.loaderErrors = global.ailtire.loaderErrors || [];
+        global.ailtire.loaderErrors.push({phase: 'workflow-instances', message: error.message});
+    }
 }
 
 function _processModelIncludeFiles() {

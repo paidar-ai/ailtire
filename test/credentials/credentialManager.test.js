@@ -28,9 +28,9 @@ test('sanitize provider errors',async()=>{
 test('Connect fetches mapped fields only and reads bootstrap file',async()=>{
     const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ailtire-connect-'));
     try {const tokenFile=path.join(dir,'token'); await fs.writeFile(tokenFile,'mock-connect-token');
-        const provider=new providers.OnePasswordConnect({url:'http://connect-api:8080',tokenFile,fetchImpl:async(url,opts)=>{
+        const provider=new providers.OnePasswordConnect({url:'http://connect-api:8080',allowInsecurePrivateEndpoint:true,tokenFile,fetchImpl:async(url,opts)=>{
             assert.equal(url,'http://connect-api:8080/v1/vaults/vault/items/item'); assert.equal(opts.headers.Authorization,'Bearer mock-connect-token');
-            return {ok:true,json:async()=>({fields:[{id:'f1',value:'mock-value'},{id:'f2',value:'unused'}]})};
+            return {ok:true,text:async()=>JSON.stringify({fields:[{id:'f1',value:'mock-value'},{id:'f2',value:'unused'}]})};
         }});
         assert.deepEqual({...await provider.get({vaultId:'vault',itemId:'item',fields:{token:'f1'}})},{token:'mock-value'});
         await assert.rejects(provider.get({vaultId:'../bad',itemId:'item',fields:{token:'f1'}}));
@@ -45,4 +45,23 @@ test('OAuth coalesces concurrent refreshes',async()=>{
 });
 test('OAuth refuses unsupported rotation',async()=>{
     const handler=new authentication.OAuth2();await assert.rejects(handler.headers({}, {}, 'demo'),/non-rotating/);
+});
+test('rejects invalid or disabled trusted configuration before use',async()=>{
+    assert.throws(() => setup({}), /Invalid provider/);
+    assert.throws(() => new CredentialManager({
+        providers:{vault:new providers.MockProvider({})}, handlers:{bearer:new authentication.BearerToken()},
+        credentials:{demo:{enabled:true,provider:'vault',profile:'p',reference:{key:'demo'},allowedActions:[]}},
+        profiles:{p:{type:'bearer',baseUrl:'https://example.invalid',operations:{}}}, fetchImpl:async()=>{}
+    }), /Invalid credential/);
+    assert.throws(() => new CredentialManager({
+        providers:{vault:new providers.MockProvider({})}, handlers:{bearer:new authentication.BearerToken()},
+        credentials:{demo:{enabled:true,provider:'vault',profile:'p',reference:{key:'demo'},allowedActions:['read']}},
+        profiles:{p:{enabled:false,type:'bearer',baseUrl:'https://example.invalid',operations:{read:{method:'GET',path:'/read',allowedActions:['read'],outputFields:[]}}}}, fetchImpl:async()=>{}
+    }), /authentication profile/);
+});
+test('requires verified context when one is supplied and bounds requests',async()=>{
+    const manager=setup(new providers.MockProvider({demo:{token:'dummy-secret'}}),async()=>({ok:true,json:async()=>({})}));
+    assert.throws(() => manager.client('demo','contact/read',{verified:false,action:'contact/read',generation:1}), /denied/);
+    const client=manager.client('demo','contact/read');
+    await assert.rejects(client.request({operation:'read',params:{id:'1'},body:{tooMuch:'x'.repeat(70*1024)}}),/body/);
 });

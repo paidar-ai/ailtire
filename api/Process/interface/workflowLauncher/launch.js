@@ -14,6 +14,7 @@ module.exports = {
         mode: {type: 'string'},
         keepRunnerAlive: {type: 'boolean'},
         runnerImage: {type: 'string'},
+        profileId: {type: 'string'},
         serviceName: {type: 'string'},
         workspaceMapping: {type: 'json'},
         environment: {type: 'json'}

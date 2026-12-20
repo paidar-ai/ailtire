@@ -1,11 +1,12 @@
 const path = require('path');
 const fs = require('fs');
+const {serializeGenAIProviderMetadata} = require('../../../../src/AI/GenAIProviderMetadata');
 
 module.exports = {
     friendlyName: 'save',
     description: 'Save the GenAIProvider to the .ailtire/GenAIProvider/',
     static: false, // True is for Class methods. False is for object based.
-    inputs: {},
+    inputs: {legacyCredentialRef: {type: 'string'}},
     outputs: {
         "retval": {
             "type": "GenAIProvider",
@@ -19,12 +20,7 @@ module.exports = {
     },
 
     fn: function (obj, inputs, env) {
-        let json = {};
-        for (let i in obj._attributes) {
-            if (obj._attributes[i][0] !== "_") {
-                json[i] = obj._attributes[i];
-            }
-        }
+        const json = JSON.parse(serializeGenAIProviderMetadata(obj._attributes, {legacyCredentialRef: inputs?.legacyCredentialRef}));
         let dir = path.resolve(global.ailtire.config.baseDir, `.ailtire/GenAIProvider/`);
         if(!fs.existsSync(dir)) {
             fs.mkdirSync(dir, { recursive: true });

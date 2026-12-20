@@ -31,6 +31,8 @@ function registerWorkflowActivities(file) {
         action.path = `/${actionName}`;
         action.name = action.name || actionName;
         action.package = global.topPackage;
+        action.credentials = action.credentials || action.credentialDeclarations || [];
+        action.protectedIdentity = action.protectedIdentity || action.actionIdentity;
         global.actions[actionName] = action;
         global.interface[actionName] = action;
         global.actions[`/${actionName}`] = action;
@@ -50,6 +52,7 @@ module.exports = {
     },
     outputs: {workflow: {type: 'json'}},
     exits: {json: obj => obj},
+    registerWorkflowActivities,
     fn: async function (inputs) {
         if (!fs.existsSync(inputs.file)) throw new Error(`Workflow definition file not found: ${inputs.file}`);
         let definition;
@@ -107,6 +110,8 @@ module.exports = {
             step.outputs = stepData.outputs || {};
             step.capabilities = stepData.capabilities || [];
             step.appliesTo = stepData.appliesTo || {};
+            step.credentials = stepData.credentials || stepData.credentialDeclarations || [];
+            step.resultFields = stepData.resultFields || stepData.outputs || [];
             step.dependencies = stepData.dependencies || stepData.dependsOn || [];
             step.dependencyNames = stepData.dependencies || stepData.dependsOn || [];
             step.skipWhen = stepData.skipWhen;

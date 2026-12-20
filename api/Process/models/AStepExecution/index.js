@@ -3,6 +3,7 @@ class AStepExecution {
         name: 'AStepExecution',
         description: 'Durable execution state for one workflow step.',
         attributes: {
+            name: {type: 'string', required: true},
             attempt: {type: 'number'},
             inputs: {type: 'json'},
             outputs: {type: 'json'},

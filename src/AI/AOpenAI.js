@@ -7,13 +7,10 @@ const path = require("path");
 class AOpenAI extends AIAdaptor {
     constructor(config) {
         super();
-        if (!config.apiKey) {
-            config.apiKey = process.env.OPENAI_KEY;
-            if( !config.apiKey) {
-                throw new Error("API key is required to use OpenAI.");
-            }
-        }
+        if (!config.apiKey && !config.credentialRef) throw new Error("credentialRef is required to use OpenAI.");
         this.apiKey = config.apiKey;
+        this.credentialRef = config.credentialRef;
+        this.resolveCredential = config.resolveCredential;
         this.client = null;
         this.model = config.model || 'gpt-5.4-mini';
     }
@@ -21,13 +18,20 @@ class AOpenAI extends AIAdaptor {
     /**
      * Initialize the OpenAI client using the provided API key.
      */
-    init() {
+    async init() {
         console.log("Initializing OpenAI adaptor...");
-
-        this.client = new OpenAI({
-            apiKey: this.apiKey
-        });
-        console.log("OpenAI client initialized successfully.");
+        try {
+            if (!this.apiKey) {
+                if (typeof this.resolveCredential !== 'function') throw new Error('Credential resolver is required');
+                const material = await this.resolveCredential(this.credentialRef);
+                this.apiKey = material?.apiKey || material?.token;
+                if (!this.apiKey) throw new Error('Credential material unavailable');
+            }
+            this.client = new OpenAI({apiKey: this.apiKey});
+            console.log("OpenAI client initialized successfully.");
+        } catch (_) {
+            throw new Error('GenAI provider initialization failed');
+        }
     }
 
     async generateText(opts) {
@@ -71,7 +75,7 @@ class AOpenAI extends AIAdaptor {
     }
 
     async chatWithTools(opts) {
-        if (!this.client) this.init();
+        if (!this.client) await this.init();
         const completion = await this.client.chat.completions.create({
             model: opts.model || this.model,
             messages: opts.messages,

@@ -4,8 +4,52 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const {startDefinitionRun} = require('../../models/AWorkflowExecution/startRun');
+const {resolveExecutionProfile, assertNoCallerOverrides} = require('../../../../src/Process/ExecutionProfile');
+const {buildProtectedRunnerServiceSpec, protectedBundleMetadata} = require('../../../../src/Process/RunnerServiceSpec');
+const {serializeProtectedRuntimeArtifact, sanitizeProtectedRuntimeValue} = require('../../../../src/Process/ProtectedRunnerBoundary');
+const {authorizeProductionPilot} = require('../../../../src/Process/ProductionPilotReadiness');
+const {executeProductionPilotRollback} = require('../../../../src/Process/ProductionPilotRollback');
 
 const exec = promisify(execFile);
+
+function redactedDockerCommand(command) {
+    const secretNames = /^(AILTIRE_OPENAI_KEY|OPENAI_API_KEY|OPENAI_KEY|ELEVENLABS_API_KEY)$/i;
+    return command.map((value, index) => {
+        const text = String(value);
+        const name = text.split('=', 1)[0];
+        if (secretNames.test(name)) return `${name}=<redacted>`;
+        if (command[index - 1] === '--env' && secretNames.test(name)) return `${name}=<redacted>`;
+        return text;
+    });
+}
+
+function resolveProfile(inputs, workflow, target) {
+    if (inputs.profileId === undefined) return null;
+    const registry = global.ailtire?.config?.executionProfiles;
+    const profile = resolveExecutionProfile({
+        registry,
+        workflow,
+        requestedProfile: inputs.profileId,
+        // This is deliberately server-owned. A request field named principal
+        // is never accepted as proof of identity.
+        principal: global.ailtire?.trustedPrincipal
+    });
+    assertNoCallerOverrides(profile, {runnerImage: inputs.runnerImage, environment: inputs.environment || {}, target});
+    return profile;
+}
+
+async function resolvePilot(inputs, workflow, profile) {
+    if (!profile) return null;
+    const required = profile.productionPilotRequired === true || profile.productionPilotId !== undefined || inputs.pilotId !== undefined;
+    if (!required) return null;
+    const pilotId = inputs.pilotId || profile.productionPilotId;
+    const store=global.ailtire?.config?.productionPilotApprovalStore;
+    if (!store||typeof store.get!=='function') throw new Error('Production pilot approval unavailable');
+    const approvalRecord=await store.get(pilotId);
+    if (!approvalRecord) throw new Error('Production pilot approval unavailable');
+    const pilot = authorizeProductionPilot({registry:global.ailtire?.config?.productionPilots, pilotId, profile, workflow, approvalRecord});
+    return Object.freeze({...pilot, id:pilotId});
+}
 
 function executionDirectory(rootPath, executionId) {
     const safe = String(executionId).replace(/[^a-zA-Z0-9_.-]/g, '-');
@@ -15,7 +59,7 @@ function executionDirectory(rootPath, executionId) {
 function writeRunnerRecord(rootPath, executionId, record) {
     const directory = executionDirectory(rootPath, executionId);
     fs.mkdirSync(directory, {recursive: true});
-    fs.writeFileSync(path.join(directory, 'runner.json'), JSON.stringify(record, null, 2));
+    fs.writeFileSync(path.join(directory, 'runner.json'), serializeProtectedRuntimeArtifact(record));
 }
 
 async function runnerConnection(serviceName, publishedPort) {
@@ -101,7 +145,9 @@ function publishRunnerOutput(executionId, workflowId, stream, chunk) {
         workflowExecutionId: executionId,
         workflowId,
         stream,
-        text: String(chunk),
+        text: String(typeof sanitizeProtectedRuntimeValue(chunk) === 'string'
+            ? sanitizeProtectedRuntimeValue(chunk)
+            : JSON.stringify(sanitizeProtectedRuntimeValue(chunk))),
         timestamp: new Date().toISOString()
     };
     if (global.AEvent?.emit) global.AEvent.emit({event, data});
@@ -250,7 +296,9 @@ module.exports = {
         keepRunnerAlive: {type: 'boolean', required: false},
         runnerImage: {type: 'string'},
         serviceName: {type: 'string'},
-        environment: {type: 'json'}
+        environment: {type: 'json'},
+        profileId: {type: 'string', description: 'Server-approved execution profile request.'},
+        pilotId: {type: 'string', description: 'Server-approved production pilot request.'}
     },
     outputs: {execution: {type: 'json'}, serviceName: {type: 'string'}, mode: {type: 'string'}},
     exits: {success: r => r, json: r => r},
@@ -259,6 +307,9 @@ module.exports = {
         const target = inputs.target || {};
         const hostRoot = target.rootPath || target.path || target.directory;
         if (!hostRoot) throw new Error('Workflow launch target requires rootPath, path, or directory.');
+
+        const profile = resolveProfile(inputs, workflow, target);
+        const pilot = await resolvePilot(inputs, workflow, profile);
 
         const mode = String(inputs.mode || process.env.AILTIRE_WORKFLOW_LAUNCH_MODE || 'in-process').toLowerCase();
         const mapping = target.workspaceMapping || {};
@@ -308,7 +359,8 @@ module.exports = {
                 serviceName = safeName(`${serviceName}-recovery-${Date.now()}`);
             }
         }
-        const image = inputs.runnerImage
+        const image = profile?.runnerImage
+            || inputs.runnerImage
             || process.env.TAIC_WORKFLOW_RUNNER_IMAGE
             || process.env.AILTIRE_WORKFLOW_RUNNER_IMAGE
             || '_p_runner';
@@ -319,7 +371,7 @@ module.exports = {
         const runnerPeerUrl = process.env.AILTIRE_RUNNER_PEER_URL;
         const keepRunnerAlive = inputs.keepRunnerAlive === true
             || String(process.env.AILTIRE_KEEP_RUNNER_ALIVE || '').toLowerCase() === 'true';
-        const environment = {
+        const baseEnvironment = {
             AILTIRE_RUNNER_NAME: serviceName,
             AILTIRE_EXECUTION_ID: executionId,
             AILTIRE_WORKSPACE_ROOT: rootPath,
@@ -330,11 +382,22 @@ module.exports = {
             AILTIRE_WORKFLOW_TRIGGER: JSON.stringify(inputs.trigger || {type: 'manual'}),
             AILTIRE_WORKFLOW_TARGET: JSON.stringify(runtimeTarget),
             AILTIRE_SOURCE_MAPPINGS: JSON.stringify(sourceMappings),
+            ...(profile ? protectedBundleMetadata(profile) : {}),
+            ...(pilot ? {AILTIRE_PRODUCTION_PILOT: pilot.id} : {}),
             ...(runnerPeerUrl ? {AILTIRE_RUNNER_PEER_URL: runnerPeerUrl} : {}),
-            ...(keepRunnerAlive ? {AILTIRE_RUNNER_KEEP_ALIVE: 'true'} : {}),
-            ...(inputs.environment || {})
+            ...(keepRunnerAlive ? {AILTIRE_RUNNER_KEEP_ALIVE: 'true'} : {})
         };
         const mount = mapping.mount || {type: 'bind', source: mapping.hostRoot || hostRoot, target: rootPath};
+        const protectedSpec = profile ? buildProtectedRunnerServiceSpec({
+            profile,
+            serviceName,
+            executionId,
+            workflowEnvironment: baseEnvironment,
+            callerEnvironment: inputs.environment || {},
+            workspaceMount: mapping.mount,
+            sourceMappings
+        }) : null;
+        const environment = protectedSpec?.environment || {...baseEnvironment, ...(inputs.environment || {})};
         const mountParts = [`type=${mount.type || 'bind'}`];
         if (mount.source) mountParts.push(`src=${mount.source}`);
         if (mount.target) mountParts.push(`dst=${mount.target}`);
@@ -343,20 +406,27 @@ module.exports = {
         // while booting, and waiting for service stability would keep the
         // launch HTTP request open until the CLI times out before it can see
         // the runner logs and failure event.
-        const args = ['service', 'create', '--detach=true', '--name', serviceName,
+        const legacyArgs = ['service', 'create', '--detach=true', '--name', serviceName,
             '--restart-condition', keepRunnerAlive ? 'none' : 'on-failure', '--mount', mountParts.join(',')];
+        const args = protectedSpec ? [...protectedSpec.args] : legacyArgs;
         const workingDirectory = runtimeTarget.directory || rootPath;
-        if (workingDirectory) args.push('--workdir', workingDirectory);
-        // Workflow activities may invoke Docker for document/video builds.
-        // The runner is isolated as a service, but uses the local Docker
-        // engine through its socket for those nested build operations.
-        args.push('--mount', 'type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock');
+        if (!protectedSpec && workingDirectory) args.push('--workdir', workingDirectory);
+        if (!profile || profile.dockerSocket === true) {
+            // Legacy runners may invoke Docker for document/video builds.
+            // Protected profiles explicitly exclude the Docker socket.
+            args.push('--mount', 'type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock');
+        }
         for (const source of sourceMappings) {
+            if (protectedSpec) break;
             if (!source.hostRoot || !source.containerRoot) continue;
             args.push('--mount', `type=bind,src=${source.hostRoot},dst=${source.containerRoot}`);
         }
-        for (const [name, value] of Object.entries(environment)) args.push('--env', `${name}=${value}`);
-        args.push(image);
+        if (!protectedSpec) {
+            for (const network of profile?.networks || []) args.push('--network', network);
+            for (const secret of profile?.secrets || []) args.push('--secret', `source=${secret.source},target=${secret.target}${secret.mode ? `,mode=${secret.mode}` : ''}`);
+            for (const [name, value] of Object.entries(environment)) args.push('--env', `${name}=${value}`);
+            args.push(image);
+        }
 
         // Docker Desktop's Swarm implementation may allocate a port for
         // published=0 without creating a host listener. Allocate an explicit
@@ -368,7 +438,7 @@ module.exports = {
         const portStart = Number(process.env.AILTIRE_RUNNER_PORT_START || 31000);
         let publishedPort;
         let serviceProcess;
-        for (let offset = 0; offset < 100; offset += 1) {
+        for (let offset = 0; profile?.publishPort !== false && offset < 100; offset += 1) {
             const candidate = portStart + offset;
             if (await swarmPortInUse(candidate)) continue;
             try {
@@ -386,9 +456,25 @@ module.exports = {
                 if (!/port.*(already in use|is already allocated)|already in use.*port/i.test(message)) throw error;
             }
         }
-        if (!publishedPort) throw new Error(`Unable to allocate a host port for workflow runner ${serviceName}.`);
+        if (!publishedPort && profile?.publishPort !== false) throw new Error(`Unable to allocate a host port for workflow runner ${serviceName}.`);
+        if (protectedSpec) {
+            const dockerCommand = ['docker', ...args];
+            console.log(`[runner] launching protected service ${serviceName}: ${redactedDockerCommand(dockerCommand).join(' ')}`);
+            try {
+                await exec('docker', args, {windowsHide: true});
+            } catch (error) {
+                if (pilot) {
+                    try { await executeProductionPilotRollback({hooks:global.ailtire?.config?.productionPilotRollbackHooks, pilotId:pilot.id}); } catch (_) { /* preserve generic launch failure */ }
+                }
+                throw new Error('Protected runner launch failed');
+            }
+            monitorRunner({serviceName, executionId, workflowId: workflow.id || workflow.name, hostRoot: storageRoot, keepRunnerAlive});
+            const runner = {serviceName, controlRoute: profile.controlRoute};
+            writeRunnerRecord(storageRoot, executionId, {serviceName, executionId, workflowId: workflow.id || workflow.name, profileId: profile.id, state: 'starting', startedAt: new Date().toISOString(), workspaceRoot: storageRoot, runtimeRoot: rootPath, runner});
+            return {mode, serviceName, executionId, workflowId: workflow.id || workflow.name, profileId: profile.id, runner};
+        }
         const dockerCommand = ['docker', ...args.slice(0, 5), '--publish', `published=${publishedPort},target=3130,mode=${process.env.AILTIRE_RUNNER_PUBLISH_MODE || 'ingress'}`, ...args.slice(5)];
-        console.log(`[runner] launching service ${serviceName}: ${dockerCommand.join(' ')}`);
+        console.log(`[runner] launching service ${serviceName}: ${redactedDockerCommand(dockerCommand).join(' ')}`);
         monitorRunner({serviceName, executionId, workflowId: workflow.id || workflow.name, hostRoot: storageRoot, keepRunnerAlive});
         const runner = await runnerConnection(serviceName, publishedPort);
         writeRunnerRecord(storageRoot, executionId, {

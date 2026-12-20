@@ -1,85 +1,24 @@
 class AIHelper {
     static async ask(messages){
-        if(!global.ai) {
-            let aiAdaptor = global.ailtire.ai.adaptor;
-            if(aiAdaptor) {
-                try {
-                    if(global.ailtire.ai) {
-                        global.ai = new aiAdaptor(global.ailtire.ai);
-                        // this might need an await.
-                        global.ai.init();
-                    } else {
-                        return "";
-                    }
-                }
-                catch(e) {
-                    console.error("Error initializing AI:", e.message);
-                    return "";
-                }
-            }
-        }
+        try { await initializeAI(); }
+        catch(e) { console.error("Error initializing AI:", e.message); return ""; }
         return _ask(messages);
     }
 
     static async askForJson(messages){
-        if(!global.ai) {
-            let aiAdaptor = global.ailtire.ai.adaptor;
-            if(aiAdaptor) {
-                try {
-                    if(global.ailtire.ai) {
-                        global.ai = new aiAdaptor(global.ailtire.ai);
-                        global.ai.init();
-                    } else {
-                        return "";
-                    }
-                }
-                catch(e) {
-                    console.error("Error initializing AI:", e.message);
-                    return "";
-                }
-            }
-        }
+        try { await initializeAI(); }
+        catch(e) { console.error("Error initializing AI:", e.message); return ""; }
         return _askJson(messages);
     }
     static async askForCode(messages) {
-        if(!global.ai) {
-            let aiAdaptor = global.ailtire.ai.adaptor;
-            if(aiAdaptor) {
-                try {
-                    if(global.ailtire.ai) {
-                        global.ai = new aiAdaptor(global.ailtire.ai);
-                        // this might need an await.
-                        global.ai.init();
-                    } else {
-                        return "";
-                    }
-                }
-                catch(e) {
-                    console.error("Error initializing AI:", e.message);
-                    return "";
-                }
-            }
-        }
+        try { await initializeAI(); }
+        catch(e) { console.error("Error initializing AI:", e.message); return ""; }
         return _askForCode(messages);
     }
 
     static async askForImage(messages, referenceImages = [], options = {}) {
-        if(!global.ai) {
-            const aiConfig = global.ailtire?.ai;
-            let aiAdaptor = aiConfig?.adaptor;
-            if (!aiAdaptor || !aiConfig) {
-                throw new Error('AI image generation is not configured: no AI adaptor is available.');
-            }
-            if(aiAdaptor) {
-                try {
-                    global.ai = new aiAdaptor(aiConfig);
-                    await global.ai.init();
-                }
-                catch(e) {
-                    throw new Error(`AI image adaptor initialization failed: ${e.message}`, {cause: e});
-                }
-            }
-        }
+        try { await initializeAI(); }
+        catch(e) { throw new Error(`AI image adaptor initialization failed: ${e.message}`, {cause: e}); }
         return await _askForImage(messages, referenceImages, options);
     }
 
@@ -133,6 +72,23 @@ class AIHelper {
     }
 }
 module.exports=AIHelper;
+
+let aiInitialization;
+async function initializeAI() {
+    if (global.ai) return global.ai;
+    if (aiInitialization) return aiInitialization;
+    aiInitialization = (async () => {
+        const aiConfig = global.ailtire?.ai;
+        const aiAdaptor = aiConfig?.adaptor;
+        if (!aiAdaptor || !aiConfig) return undefined;
+        const adaptor = new aiAdaptor(aiConfig);
+        await adaptor.init();
+        global.ai = adaptor;
+        return adaptor;
+    })();
+    try { return await aiInitialization; }
+    finally { aiInitialization = undefined; }
+}
 
 async function _askForCode(messages) {
     let response = await _ask(messages);
