@@ -4,7 +4,12 @@ const DIGEST = /^sha256:[a-f0-9]{64}$/i;
 const NAME = /^[a-zA-Z][a-zA-Z0-9_.-]{0,127}$/;
 const ENV_NAME = /^[A-Z_][A-Z0-9_]{0,127}$/;
 const SAFE_VALUE = /^[a-zA-Z0-9_.:@/+\-]+$/;
-const RESERVED_ENVIRONMENT = new Set(['AILTIRE_RUNNER_NAME', 'AILTIRE_EXECUTION_ID', 'AILTIRE_WORKSPACE_ROOT', 'AILTIRE_WORKSPACE_HOST_ROOT', 'AILTIRE_WORKSPACE_MAPPING', 'AILTIRE_WORKFLOW', 'AILTIRE_WORKFLOW_INPUTS', 'AILTIRE_WORKFLOW_TRIGGER', 'AILTIRE_WORKFLOW_TARGET', 'AILTIRE_SOURCE_MAPPINGS', 'AILTIRE_RUNNER_PEER_URL', 'AILTIRE_RUNNER_KEEP_ALIVE', 'AILTIRE_EXECUTION_PROFILE', 'AILTIRE_PROTECTED_RUNNER', 'AILTIRE_BUNDLE_DIGEST', 'AILTIRE_BUNDLE_PROVENANCE', 'AILTIRE_CONTROL_ROUTE', 'AILTIRE_PRODUCTION_PILOT']);
+const CREDENTIAL_METADATA_ENVIRONMENT = new Set([
+    'TAIC_OPENAI_CREDENTIAL_REF', 'TAIC_CONNECT_URL', 'TAIC_CONNECT_TOKEN_FILE',
+    'TAIC_OPENAI_VAULT_ID', 'TAIC_OPENAI_ITEM_ID', 'TAIC_OPENAI_API_KEY_FIELD_ID',
+    'TAIC_ALLOW_INSECURE_LOCAL_CONNECT'
+]);
+const RESERVED_ENVIRONMENT = new Set(['AILTIRE_RUNNER_NAME', 'AILTIRE_EXECUTION_ID', 'AILTIRE_WORKSPACE_ROOT', 'AILTIRE_WORKSPACE_HOST_ROOT', 'AILTIRE_WORKSPACE_MAPPING', 'AILTIRE_WORKFLOW', 'AILTIRE_WORKFLOW_INPUTS', 'AILTIRE_WORKFLOW_TRIGGER', 'AILTIRE_WORKFLOW_TARGET', 'AILTIRE_SOURCE_MAPPINGS', 'AILTIRE_RUNNER_PEER_URL', 'AILTIRE_RUNNER_KEEP_ALIVE', 'AILTIRE_EXECUTION_PROFILE', 'AILTIRE_PROTECTED_RUNNER', 'AILTIRE_BUNDLE_DIGEST', 'AILTIRE_BUNDLE_PROVENANCE', 'AILTIRE_CONTROL_ROUTE', 'AILTIRE_PRODUCTION_PILOT', ...CREDENTIAL_METADATA_ENVIRONMENT]);
 
 function fail(message) {
     throw new Error(`Execution profile denied: ${message}`);
@@ -80,6 +85,13 @@ function validateProfile(id, raw) {
     list(allowedEnvironment, 'environment allowlist').forEach(name => {
         if (typeof name !== 'string' || !ENV_NAME.test(name)) fail('invalid environment name');
     });
+    const credentialEnvironment = profile.credentialEnvironment || {};
+    object(credentialEnvironment, 'credential metadata environment');
+    for (const [name, value] of Object.entries(credentialEnvironment)) {
+        if (!CREDENTIAL_METADATA_ENVIRONMENT.has(name) || typeof value !== 'string' || !value || /(?:api[-_]?key|token|secret|password)=/i.test(`${name}=${value}`)) {
+            fail(`invalid credential metadata environment ${name}`);
+        }
+    }
     const allowedMounts = profile.allowedMounts || [];
     list(allowedMounts, 'mount allowlist').forEach(mount => {
         object(mount, 'allowed mount');
@@ -110,6 +122,7 @@ function validateProfile(id, raw) {
         networks: [...networks],
         secrets: secrets.map(secret => ({source: secret.source, target: secret.target, ...(secret.mode ? {mode: String(secret.mode)} : {})})),
         allowedEnvironment: [...allowedEnvironment],
+        credentialEnvironment: {...credentialEnvironment},
         allowedMounts: allowedMounts.map(mount => ({source: mount.source, target: mount.target, readOnly: true})),
         runnerImage,
         bundleDigest,

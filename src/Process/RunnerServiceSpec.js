@@ -40,7 +40,12 @@ function buildProtectedRunnerServiceSpec({profile, serviceName, executionId, wor
     if (!profile.allowedMounts.some(mount => mount.source === workspaceMount?.source && mount.target === workspaceMount?.target && workspaceMount.readOnly === true)) fail('workspace mount is not approved');
     if (sourceMappings.length) fail('additional source mappings are not allowed for protected runners');
 
-    const environment = Object.freeze({...workflowEnvironment, ...protectedBundleMetadata(profile), ...callerEnvironment});
+    const environment = Object.freeze({
+        ...workflowEnvironment,
+        ...protectedBundleMetadata(profile),
+        ...(profile.credentialEnvironment || {}),
+        ...callerEnvironment
+    });
     const args = [
         'service', 'create', '--detach=true', '--name', safeName(serviceName),
         '--restart-condition', 'on-failure', '--mount', mountSpec(workspaceMount)
