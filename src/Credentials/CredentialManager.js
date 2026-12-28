@@ -40,8 +40,11 @@ function validateMaps({providers, handlers, credentials, profiles}) {
         for (const [operation, spec] of Object.entries(profile.operations)) {
             if (!NAME.test(operation) || !spec || !['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(spec.method) ||
                 typeof spec.path !== 'string' || !spec.path.startsWith('/') || spec.path.includes('://') ||
+                (spec.query !== undefined && (!plainObject(spec.query) || Object.values(spec.query).some(value => typeof value !== 'string'))) ||
+                (spec.bodyType !== undefined && !['json', 'form', 'stream'].includes(spec.bodyType)) ||
+                (spec.retry !== undefined && (!plainObject(spec.retry) || !Number.isInteger(spec.retry.maxAttempts) || spec.retry.maxAttempts < 1 || spec.retry.maxAttempts > 3 || (spec.bodyType === 'stream' && spec.retry.maxAttempts > 1))) ||
                 !Array.isArray(spec.allowedActions) || spec.allowedActions.some(action => typeof action !== 'string') ||
-                !Array.isArray(spec.outputFields) || spec.outputFields.some(field => typeof field !== 'string' || !NAME.test(field))) {
+                !Array.isArray(spec.outputFields) || spec.outputFields.some(field => typeof field !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_.-]{0,127}$/.test(field))) {
                 throw new Error('Invalid credential operation configuration');
             }
         }
@@ -49,6 +52,38 @@ function validateMaps({providers, handlers, credentials, profiles}) {
 }
 
 function plainObject(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
+function safeProjectedValue(value, secretValues) {
+    if (typeof value === 'string') return secretValues.some(secret => value.includes(secret)) ? undefined : value;
+    if (typeof value === 'number' || typeof value === 'boolean' || value === null) return value;
+    if (Array.isArray(value)) return value.map(item => safeProjectedValue(item, secretValues)).filter(item => item !== undefined);
+    if (plainObject(value)) {
+        const result = {};
+        for (const [key, child] of Object.entries(value)) {
+            const projected = safeProjectedValue(child, secretValues);
+            if (projected !== undefined) result[key] = projected;
+        }
+        return result;
+    }
+    return undefined;
+}
+function readProjected(value, parts, secretValues) {
+    if (Array.isArray(value)) return value.map(item => readProjected(item, parts, secretValues));
+    if (!value || typeof value !== 'object') return undefined;
+    const [part, ...rest] = parts;
+    if (!Object.hasOwn(value, part)) return undefined;
+    return rest.length ? readProjected(value[part], rest, secretValues) : safeProjectedValue(value[part], secretValues);
+}
+function writeProjected(target, parts, value) {
+    if (value === undefined) return;
+    const [part, ...rest] = parts;
+    if (!rest.length) { target[part] = value; return; }
+    if (Array.isArray(value)) {
+        target[part] = value.map(item => { const child = {}; writeProjected(child, rest, item); return child; });
+        return;
+    }
+    target[part] ||= {};
+    writeProjected(target[part], rest, value);
+}
 
 class CredentialManager {
     #providers; #handlers; #credentials; #profiles; #fetch; #generation = 1;
@@ -86,30 +121,53 @@ class CredentialManager {
             const spec = profile.operations?.[operation];
             if (!Object.hasOwn(profile.operations || {},operation) || !spec || !spec.allowedActions?.includes(action)) throw new Error('Operation access denied');
             if (!plainObject(params) || Object.keys(params).length > 16 || Object.values(params).some(value => typeof value !== 'string' && typeof value !== 'number')) throw new Error('Invalid request parameters');
-            if (body !== undefined && (!plainObject(body) || Buffer.byteLength(JSON.stringify(body), 'utf8') > MAX_BODY_BYTES)) throw new Error('Invalid request body');
-            const route = spec.path.replace(/\{([a-zA-Z0-9_]+)\}/g, (_,key)=>{
-                if (!Object.hasOwn(params,key) || !/^[a-zA-Z0-9_-]+$/.test(String(params[key]))) throw new Error('Invalid path parameter');
+            if (body !== undefined && spec.bodyType !== 'stream' && (!plainObject(body) || Buffer.byteLength(JSON.stringify(body), 'utf8') > MAX_BODY_BYTES)) throw new Error('Invalid request body');
+            if (spec.bodyType === 'stream' && (!body || typeof body !== 'object' || typeof body.stream?.pipe !== 'function' || typeof body.contentType !== 'string' || (body.contentLength !== undefined && !Number.isSafeInteger(body.contentLength)))) throw new Error('Invalid stream body');
+            const replaceParameter = (template, queryParameter = false) => template.replace(/\{([a-zA-Z0-9_]+)\}/g, (_,key)=>{
+                if (!Object.hasOwn(params,key) || (queryParameter ? (typeof params[key] !== 'string' && typeof params[key] !== 'number') : !/^[a-zA-Z0-9_-]+$/.test(String(params[key])))) throw new Error('Invalid path parameter');
                 return encodeURIComponent(params[key]);
             });
-            const url = new URL(route,base);
+            const route = replaceParameter(spec.path);
+            const query = new URLSearchParams();
+            for (const [name, template] of Object.entries(spec.query || {})) query.set(name, replaceParameter(template, true));
+            const url = new URL(route,base); for (const [name,value] of query) url.searchParams.set(name,value);
             if (url.origin !== base.origin || !route.startsWith('/') || route.startsWith('//') || url.username || url.password || url.hash) throw new Error('Invalid service destination');
             try {
                 const material=await provider.get(credential.reference);
                 const identity=this.#identity(alias,credential);
                 const headers=await handler.headers(material,profile,identity);
-                const response=await this.#fetch(url,{method:spec.method,headers:{...headers,Accept:'application/json',...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(15000)});
+                let requestBody;
+                let contentType;
+                if (body !== undefined && spec.bodyType === 'stream') { requestBody = body.stream; contentType = body.contentType; }
+                else if (body !== undefined && spec.bodyType === 'form') {
+                    const form = new URLSearchParams();
+                    for (const [name, value] of Object.entries(body)) for (const item of Array.isArray(value) ? value : [value]) form.append(name, String(item));
+                    requestBody = form; contentType = 'application/x-www-form-urlencoded';
+                } else if (body !== undefined) { requestBody = JSON.stringify(body); contentType = 'application/json'; }
+                const requestHeaders = {...headers, Accept:'application/json', ...(contentType ? {'Content-Type': contentType} : {})};
+                if (spec.bodyType === 'stream' && body.contentLength !== undefined) requestHeaders['Content-Length'] = String(body.contentLength);
+                const maxAttempts = spec.retry?.maxAttempts || 1;
+                let response;
+                for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+                    try {
+                        response=await this.#fetch(url,{method:spec.method,headers:requestHeaders,body:requestBody,redirect:'error',...(spec.bodyType === 'stream' ? {duplex:'half'} : {}),signal:AbortSignal.timeout(15000)});
+                    } catch (error) {
+                        if (attempt === maxAttempts) throw error;
+                        await new Promise(resolve => setTimeout(resolve, 10 * attempt));
+                        continue;
+                    }
+                    const transient = response.status === 408 || response.status === 425 || response.status === 429 || response.status >= 500;
+                    if (!transient || attempt === maxAttempts) break;
+                    await new Promise(resolve => setTimeout(resolve, 10 * attempt));
+                }
                 if (response.status===401 && handler.invalidate) handler.invalidate(identity);
                 if (!response.ok) throw new Error('External operation rejected');
                 if (response.status===204) return {};
                 const data=await response.json();
                 if (Buffer.byteLength(JSON.stringify(data), 'utf8') > MAX_RESPONSE_BYTES || !plainObject(data)) throw new Error('External response exceeded policy');
-                // Explicit allowlist of top-level primitive result fields; no raw response.
                 const output=Object.create(null);
                 const values=[...Object.values(material), ...Object.values(headers).flatMap(v=>[v, typeof v==='string' ? v.split(' ').slice(1).join(' ') : ''])].filter(v=>typeof v==='string' && v.length);
-                for (const key of spec.outputFields || []) {
-                    const value=data?.[key];
-                    if (['boolean','number'].includes(typeof value) || (typeof value==='string' && !values.some(s=>value.includes(s)) && !Object.values(headers).some(h=>value.includes(h)))) output[key]=value;
-                }
+                for (const key of spec.outputFields || []) writeProjected(output, key.split('.'), readProjected(data, key.split('.'), values));
                 return output;
             } catch {throw new Error('Authenticated operation failed');}
         }});
